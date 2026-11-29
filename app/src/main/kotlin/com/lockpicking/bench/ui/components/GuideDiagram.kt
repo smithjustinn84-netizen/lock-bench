@@ -179,6 +179,9 @@ private fun PartsBlueprint(modifier: Modifier) {
     drawBlueprintShearLine(startX = w * 0.04f, endX = w * 0.50f, y = shearY, cleared = false)
 
     // Leader lines & callouts on the right half.
+    // Keep the driver's label a full label clear of the shear label just below it, while still pointing at the driver.
+    val driverLabelY = (shearY - (labels.shear.size.height + labels.driver.size.height) / 2f - 4.dp.toPx())
+      .coerceIn(driverTop + 2.dp.toPx(), driverTop + (driverBottom - driverTop) * 0.30f)
     val column = CalloutColumn(leaderEndX = w * 0.56f, textX = w * 0.60f)
     drawCallout(
       anchorX = cx + pinW * 0.48f,
@@ -189,7 +192,7 @@ private fun PartsBlueprint(modifier: Modifier) {
     )
     drawCallout(
       anchorX = cx + pinW * 0.56f,
-      y = driverTop + (driverBottom - driverTop) * 0.30f,
+      y = driverLabelY,
       column = column,
       dotColor = BenchColors.NickelLight,
       label = labels.driver,
