@@ -15,12 +15,16 @@ complexity:
     ignoreAnnotated: ['Composable']
     # A flat `when` over every event or sound is a lookup table, not branching logic.
     ignoreSimpleWhenEntries: true
+  LargeClass:
+    # A suite holds one test per behaviour; its length tracks the subject, not a smell in the suite.
+    excludes: ['**/test/**']
   TooManyFunctions:
     # Count a class's own public surface: private helpers and interface overrides are free.
     ignorePrivate: true
     ignoreOverridden: true
     # The lock engine, the simulation and the view model are each one cohesive surface.
-    thresholdInClasses: 20
+    # detekt 2 counts what is allowed (1.x's thresholdInClasses: 20 flagged at 20).
+    allowedFunctionsPerClass: 19
 
 style:
   MaxLineLength:
@@ -35,5 +39,5 @@ style:
     ignoreNamedArgument: true
     ignoreAnnotated: ['Composable', 'Preview']
     excludes: ['**/test/**']
-  UnusedPrivateMember:
+  UnusedPrivateFunction:
     ignoreAnnotated: ['Preview']

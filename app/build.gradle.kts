@@ -77,13 +77,6 @@ detekt {
   source.setFrom("src/main/kotlin", "src/test/kotlin")
 }
 
-// detekt 1.23 is built against Kotlin 2.0; keep its own compiler off the project's newer one.
-configurations.matching { it.name == "detekt" }.configureEach {
-  resolutionStrategy.eachDependency {
-    if (requested.group == "org.jetbrains.kotlin") useVersion("2.0.21")
-  }
-}
-
 tasks.named("check") {
   dependsOn("detekt", ":spotlessCheck")
 }
