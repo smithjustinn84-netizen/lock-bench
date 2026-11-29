@@ -1,18 +1,21 @@
+# IDE
+/.idea/
 *.iml
+
+# Gradle / build output
 .gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
+.kotlin
+build/
 /captures
 .externalNativeBuild
 .cxx
+
+# Local machine config
 local.properties
-.kotlin
-/app/build
-/baselineprofile/build
+
+# Python tooling (tools/, scripts/)
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
