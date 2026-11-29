@@ -112,11 +112,11 @@ fun TensionLever(
               listOf(Color.Black.copy(alpha = SLOT_SHADOW_ALPHA), Color.Transparent),
               endY = 10.dp.toPx(),
             )
-            val trackBorder = Stroke(width = 1.dp.toPx())
+            val trackStyle = TrackStyle(trackPath, slotShadow, border = Stroke(width = 1.dp.toPx()))
             onDrawBehind {
               // Read here so the wrench moving repaints the gauge, not the composition.
               motionTick.intValue
-              drawTrack(torque(), showZones, seizeAt, trackPath, slotShadow, trackBorder)
+              drawTrack(torque(), showZones, seizeAt, trackStyle)
               drawDial(abs(plugDegrees()), showSetTicks, dialStroke)
             }
           },
@@ -148,14 +148,15 @@ private val TorqueBand.tint: Color
     TorqueBand.Heavy -> BenchColors.Fault
   }
 
+/** The slot's outline, the shadow at its lip and its border, built once per size. */
+private class TrackStyle(val path: Path, val slotShadow: Brush, val border: Stroke)
+
 /** The slot the slide runs in, shaded by what the torque does there, and the slide itself. */
 private fun DrawScope.drawTrack(
   torque: Float,
   showZones: Boolean,
   seizeAt: Float,
-  trackPath: Path,
-  slotShadow: Brush,
-  trackBorder: Stroke,
+  style: TrackStyle,
 ) {
   val width = TrackWidth.toPx()
   val slide = SlideHeight.toPx()
@@ -165,21 +166,26 @@ private fun DrawScope.drawTrack(
   fun y(t: Float) = top + WrenchThrow.fractionAt(t) * travel
 
   // Recessed machined groove with clipped torque zones and subtle top inner shadow.
-  drawPath(trackPath, color = BenchColors.Ink)
-  clipPath(trackPath) {
+  drawPath(style.path, color = BenchColors.Ink)
+  clipPath(style.path) {
     if (showZones) {
       zone(y(LockMechanics.T_BIND), y(LockMechanics.T_EASED), width, BenchColors.Set.copy(alpha = 0.22f))
       zone(y(LockMechanics.T_EASED), y(LockMechanics.T_SPOOL_BLOCK), width, BenchColors.Brass.copy(alpha = 0.14f))
       zone(y(seizeAt), trackHeight, width, BenchColors.Fault.copy(alpha = 0.24f))
     }
-    drawRect(brush = slotShadow, size = Size(width, 10.dp.toPx()))
+    drawRect(brush = style.slotShadow, size = Size(width, 10.dp.toPx()))
   }
-  drawPath(trackPath, color = BenchColors.Hairline, style = trackBorder)
+  drawPath(style.path, color = BenchColors.Hairline, style = style.border)
   if (showZones) {
     fun mark(t: Float) {
       val my = y(t)
       drawLine(BenchColors.Hairline, Offset(0f, my), Offset(width + 5.dp.toPx(), my), strokeWidth = 1.dp.toPx())
-      drawLine(BenchColors.Dim.copy(alpha = 0.55f), Offset(width + 1.dp.toPx(), my), Offset(width + 5.dp.toPx(), my), strokeWidth = 1.dp.toPx())
+      drawLine(
+        BenchColors.Dim.copy(alpha = 0.55f),
+        Offset(width + 1.dp.toPx(), my),
+        Offset(width + 5.dp.toPx(), my),
+        strokeWidth = 1.dp.toPx(),
+      )
     }
     mark(LockMechanics.T_BIND)
     mark(LockMechanics.T_EASED)

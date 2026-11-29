@@ -74,10 +74,15 @@ private const val SPRING_TURNS = 5
 private const val SPRING_HALF_WIDTH = 0.34f
 private const val KEY_TIP_HALF_WIDTH = 0.18f
 private const val KEY_TIP_TAPER = 0.24f
+private const val KEY_TIP_MAX_TAPER = 0.65f
 private const val SPOOL_FLANGE_RATIO = 0.24f
 private const val SPOOL_WAIST_INSET = 0.24f
 private const val SERRATION_NICK = 0.22f
 private const val SERRATION_COUNT = 3
+private const val SERRATION_PITCH = 0.16f
+private const val SHEAR_GLOW_ALPHA = 0.28f
+private const val SHEAR_DASH_BRASS = 0.35f
+private const val ARROW_HEAD_SPREAD = 0.6f
 
 private const val SHEAR_LOOP_MS = 4600
 private const val TENSION_LOOP_MS = 4800
@@ -174,37 +179,32 @@ private fun PartsBlueprint(modifier: Modifier) {
     drawBlueprintShearLine(startX = w * 0.04f, endX = w * 0.50f, y = shearY, cleared = false)
 
     // Leader lines & callouts on the right half.
-    val leaderEndX = w * 0.56f
-    val textX = w * 0.60f
+    val column = CalloutColumn(leaderEndX = w * 0.56f, textX = w * 0.60f)
     drawCallout(
       anchorX = cx + pinW * 0.48f,
       y = (springTop + driverTop) * 0.5f,
-      leaderEndX = leaderEndX,
-      textX = textX,
+      column = column,
       dotColor = BenchColors.Bronze,
       label = labels.spring,
     )
     drawCallout(
       anchorX = cx + pinW * 0.56f,
       y = driverTop + (driverBottom - driverTop) * 0.30f,
-      leaderEndX = leaderEndX,
-      textX = textX,
+      column = column,
       dotColor = BenchColors.NickelLight,
       label = labels.driver,
     )
     drawCallout(
       anchorX = w * 0.50f,
       y = shearY,
-      leaderEndX = leaderEndX,
-      textX = textX,
+      column = column,
       dotColor = BenchColors.Brass,
       label = labels.shear,
     )
     drawCallout(
       anchorX = cx + pinW * 0.56f,
       y = (keyTop + keyBottom) * 0.5f,
-      leaderEndX = leaderEndX,
-      textX = textX,
+      column = column,
       dotColor = BenchColors.BrassLight,
       label = labels.keyPin,
     )
@@ -530,7 +530,12 @@ private fun TensionBlueprint(modifier: Modifier) {
       isSet -> BenchColors.Set
       else -> BenchColors.Brass
     }
-    drawRoundRect(thumbColor, Offset(barX - 1.dp.toPx(), thumbY - 3.dp.toPx()), Size(barW + 2.dp.toPx(), 6.dp.toPx()), CornerRadius(2.dp.toPx()))
+    drawRoundRect(
+      thumbColor,
+      Offset(barX - 1.dp.toPx(), thumbY - 3.dp.toPx()),
+      Size(barW + 2.dp.toPx(), 6.dp.toPx()),
+      CornerRadius(2.dp.toPx()),
+    )
 
     val labelX = barX + barW + 8.dp.toPx()
     val activeLabel = when {
@@ -626,7 +631,12 @@ private fun SpoolBlueprint(modifier: Modifier) {
 
     // Upper housing (stationary) + lower plug (shifts right in false set, left on counter-rotation).
     drawRoundRect(HousingFill, Offset(w * 0.06f, topY), Size(w * 0.46f, shearY - topY - 1.dp.toPx()), CornerRadius(4.dp.toPx()))
-    drawRoundRect(PlugFill, Offset(w * 0.06f + shiftPx, shearY + 1.dp.toPx()), Size(w * 0.46f, bottomY - shearY - 1.dp.toPx()), CornerRadius(4.dp.toPx()))
+    drawRoundRect(
+      PlugFill,
+      Offset(w * 0.06f + shiftPx, shearY + 1.dp.toPx()),
+      Size(w * 0.46f, bottomY - shearY - 1.dp.toPx()),
+      CornerRadius(4.dp.toPx()),
+    )
 
     // Upper and lower bores offset by plugShift.
     drawBore(cx = cx, boreW = boreW, topY = topY + 2.dp.toPx(), bottomY = shearY)
@@ -649,7 +659,7 @@ private fun SpoolBlueprint(modifier: Modifier) {
       bottom = driverBottom,
       pinW = pinW,
       color = if (isSet) BenchColors.Set else BenchColors.Nickel,
-      spool = true,
+      profile = DriverProfile.Spool,
     )
     drawBlueprintKeyPin(cx = cx + shiftPx, top = keyTop, bottom = keyBottom, pinW = pinW, color = BenchColors.Brass)
     drawBlueprintShearLine(startX = w * 0.04f, endX = w * 0.56f, y = shearY, cleared = isSet)
@@ -779,7 +789,7 @@ private fun SerratedBlueprint(modifier: Modifier) {
       bottom = driverBottom,
       pinW = pinW,
       color = if (isSet) BenchColors.Set else BenchColors.Nickel,
-      serrated = true,
+      profile = DriverProfile.Serrated,
     )
     drawBlueprintKeyPin(cx = cx, top = keyTop, bottom = keyBottom, pinW = pinW, color = BenchColors.Brass)
     drawBlueprintShearLine(startX = w * 0.04f, endX = w * 0.56f, y = shearY, cleared = isSet)
@@ -923,7 +933,7 @@ private fun DrawScope.drawBlueprintSpring(cx: Float, top: Float, bottom: Float, 
     moveTo(cx, top)
     for (k in 1..SPRING_TURNS * 2) {
       val x = cx + if (k % 2 == 1) halfW else -halfW
-      lineTo(x, top + step * (k - 0.5f))
+      lineTo(x, top + step * k - step / 2f)
     }
     lineTo(cx, bottom)
   }
@@ -934,30 +944,34 @@ private fun DrawScope.drawBlueprintSpring(cx: Float, top: Float, bottom: Float, 
   )
 }
 
+/** The silhouette of a driver pin: plain, spool-waisted or serrated. */
+private enum class DriverProfile { Standard, Spool, Serrated }
+
+// A pin is a box (left, top, bottom, width) plus how it looks; splitting that up reads worse.
+@Suppress("LongParameterList")
 private fun DrawScope.drawBlueprintDriver(
   left: Float,
   top: Float,
   bottom: Float,
   pinW: Float,
   color: Color,
-  spool: Boolean = false,
-  serrated: Boolean = false,
+  profile: DriverProfile = DriverProfile.Standard,
 ) {
   val height = (bottom - top).coerceAtLeast(1f)
   drawRoundRect(color, Offset(left, top), Size(pinW, height), CornerRadius(1.5.dp.toPx()))
   drawCylinderSheen(left = left, top = top, height = height, pinW = pinW)
 
-  if (spool) {
+  if (profile == DriverProfile.Spool) {
     val flange = height * SPOOL_FLANGE_RATIO
     val inset = pinW * SPOOL_WAIST_INSET
     val waist = (height - 2f * flange).coerceAtLeast(1f)
     drawRect(BenchColors.Ink, Offset(left, top + flange), Size(inset, waist))
     drawRect(BenchColors.Ink, Offset(left + pinW - inset, top + flange), Size(inset, waist))
   }
-  if (serrated) {
+  if (profile == DriverProfile.Serrated) {
     val nick = pinW * SERRATION_NICK
     val stroke = 1.6.dp.toPx()
-    val pitch = height * 0.16f
+    val pitch = height * SERRATION_PITCH
     for (k in 1..SERRATION_COUNT) {
       val y = bottom - k * pitch
       drawLine(BenchColors.Ink, Offset(left, y), Offset(left + nick, y), strokeWidth = stroke)
@@ -969,7 +983,7 @@ private fun DrawScope.drawBlueprintDriver(
 private fun DrawScope.drawBlueprintKeyPin(cx: Float, top: Float, bottom: Float, pinW: Float, color: Color) {
   val left = cx - pinW / 2f
   val height = (bottom - top).coerceAtLeast(2f)
-  val taper = (height * KEY_TIP_TAPER).coerceAtMost(pinW * 0.65f)
+  val taper = (height * KEY_TIP_TAPER).coerceAtMost(pinW * KEY_TIP_MAX_TAPER)
   val path = Path().apply {
     moveTo(cx - pinW * KEY_TIP_HALF_WIDTH, bottom)
     lineTo(cx + pinW * KEY_TIP_HALF_WIDTH, bottom)
@@ -995,7 +1009,7 @@ private fun DrawScope.drawCylinderSheen(left: Float, top: Float, height: Float, 
 private fun DrawScope.drawBlueprintShearLine(startX: Float, endX: Float, y: Float, cleared: Boolean) {
   if (cleared) {
     drawLine(
-      color = BenchColors.Set.copy(alpha = 0.28f),
+      color = BenchColors.Set.copy(alpha = SHEAR_GLOW_ALPHA),
       start = Offset(startX, y),
       end = Offset(endX, y),
       strokeWidth = 5.dp.toPx(),
@@ -1003,7 +1017,7 @@ private fun DrawScope.drawBlueprintShearLine(startX: Float, endX: Float, y: Floa
     )
   }
   drawLine(
-    color = if (cleared) BenchColors.Set else lerp(BenchColors.Text, BenchColors.Brass, 0.35f),
+    color = if (cleared) BenchColors.Set else lerp(BenchColors.Text, BenchColors.Brass, SHEAR_DASH_BRASS),
     start = Offset(startX, y),
     end = Offset(endX, y),
     strokeWidth = 1.4.dp.toPx(),
@@ -1011,17 +1025,19 @@ private fun DrawScope.drawBlueprintShearLine(startX: Float, endX: Float, y: Floa
   )
 }
 
+/** Where callout leaders end and their labels start, shared by every callout in a diagram. */
+private class CalloutColumn(val leaderEndX: Float, val textX: Float)
+
 private fun DrawScope.drawCallout(
   anchorX: Float,
   y: Float,
-  leaderEndX: Float,
-  textX: Float,
+  column: CalloutColumn,
   dotColor: Color,
   label: TextLayoutResult,
 ) {
-  drawLine(BenchColors.Hairline, Offset(anchorX, y), Offset(leaderEndX, y), strokeWidth = 1.dp.toPx())
-  drawCircle(dotColor, radius = 2.dp.toPx(), center = Offset(leaderEndX, y))
-  drawText(label, topLeft = Offset(textX, y - label.size.height / 2f))
+  drawLine(BenchColors.Hairline, Offset(anchorX, y), Offset(column.leaderEndX, y), strokeWidth = 1.dp.toPx())
+  drawCircle(dotColor, radius = 2.dp.toPx(), center = Offset(column.leaderEndX, y))
+  drawText(label, topLeft = Offset(column.textX, y - label.size.height / 2f))
 }
 
 private fun DrawScope.drawArrow(start: Offset, end: Offset, color: Color, strokeWidth: Float) {
@@ -1035,8 +1051,8 @@ private fun DrawScope.drawArrow(start: Offset, end: Offset, color: Color, stroke
 private fun DrawScope.drawArrowHead(tip: Offset, dirX: Float, dirY: Float, headLen: Float, color: Color) {
   val backX = tip.x - dirX * headLen
   val backY = tip.y - dirY * headLen
-  val perpX = -dirY * headLen * 0.6f
-  val perpY = dirX * headLen * 0.6f
+  val perpX = -dirY * headLen * ARROW_HEAD_SPREAD
+  val perpY = dirX * headLen * ARROW_HEAD_SPREAD
   val path = Path().apply {
     moveTo(backX + perpX, backY + perpY)
     lineTo(tip.x, tip.y)
@@ -1045,6 +1061,8 @@ private fun DrawScope.drawArrowHead(tip: Offset, dirX: Float, dirY: Float, headL
   drawPath(path, color = color, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
+/** Hermite ease, 3t² − 2t³: its coefficients are the curve, not tunables. */
+@Suppress("MagicNumber")
 private fun smoothStep(t: Float): Float {
   val c = t.coerceIn(0f, 1f)
   return c * c * (3f - 2f * c)

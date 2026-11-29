@@ -67,7 +67,12 @@ fun Panel(
         val topY = 1.5.dp.toPx()
         val bottomY = size.height - 1.5.dp.toPx()
         drawLine(BenchColors.Bevel, Offset(inset, topY), Offset(size.width - inset, topY), strokeWidth = hair)
-        drawLine(Color.Black.copy(alpha = BOTTOM_LIP_ALPHA), Offset(inset, bottomY), Offset(size.width - inset, bottomY), strokeWidth = hair)
+        drawLine(
+          Color.Black.copy(alpha = BOTTOM_LIP_ALPHA),
+          Offset(inset, bottomY),
+          Offset(size.width - inset, bottomY),
+          strokeWidth = hair,
+        )
       },
     contentAlignment = contentAlignment,
   ) { content() }
