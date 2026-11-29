@@ -4,6 +4,7 @@ import com.lockpicking.bench.data.glb.GlbInfo
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.GameResult
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.TorqueBand
 import com.lockpicking.bench.domain.model.LockGeometry
 import com.lockpicking.bench.domain.model.LockModel
@@ -32,22 +33,23 @@ data class BenchUiState(
   val falseSetPin: Int = -1,
   /** The pin the pick is pushing against a stop it cannot pass at this torque, or -1. */
   val blockedPin: Int = -1,
-  /** Whether the bench names the binding pin and says what the lock is doing. */
+  /** Whether the open bench names the binding pin and says what the lock is doing. A game never changes it. */
   val hints: Boolean = true,
   val selectedPin: Int = -1,
   /** Bumped when a pin sets, to flash the shear line. */
   val setPulse: Int = 0,
+  /** The open bench's exploded view and see-through housing. A game leaves them as they are and shows neither. */
   val explode: Float = 0f,
   val ghost: Boolean = false,
   /** The pick in hand. */
   val tool: PickTool = PickTool.Hook,
   /** Tension under the right thumb and the pick under the left, for a left-handed picker. */
   val swapHands: Boolean = false,
-  /** From the side the keyway runs across the screen, the way the pick pad does. */
+  /** The open bench's camera. From the side the keyway runs across the screen, the way the pick pad does. */
   val preset: CameraPreset = CameraPreset.ShearSide,
-  /** Bumped on every preset tap, so re-tapping the current one snaps an orbited camera back. */
+  /** Bumped whenever the camera is sent somewhere, so re-tapping the current preset snaps an orbited camera back. */
   val presetResetKey: Int = 0,
-  /** The blind game in progress, or null on the open bench. */
+  /** The blind game in progress, or null in the sandbox. */
   val game: GameUiState? = null,
 ) {
   val pinCount: Int get() = geometry?.pinCount ?: LockGeometry.DEFAULT_PIN_COUNT
@@ -61,6 +63,9 @@ data class BenchUiState(
 
   /** True while the wrench is holding the plug against the pins. */
   val tension: Boolean get() = band != TorqueBand.Slack
+
+  /** Where the camera sits: the game's own while one is on, the sandbox's otherwise. */
+  val camera: CameraPreset get() = game?.camera ?: preset
 
   companion object {
     const val EXPLODED_AT = 0.5f
@@ -79,7 +84,33 @@ data class GameUiState(
   val raked: Boolean = false,
   /** Set once the lock opens. */
   val result: GameResult? = null,
+  /** The keyway from the solid side while picking; round to the cut side for the reveal. */
+  val camera: CameraPreset = CameraPreset.Blind,
 )
+
+/**
+ * How much of the lock the thumb zones give away. The sandbox shows everything its hints allow;
+ * a game shows what its tier allows, and no pins at all until the lock is open.
+ */
+data class BenchDisplay(
+  val showWrenchZones: Boolean = true,
+  val seizeAt: Float = LockMechanics.T_HEAVY,
+  val showSetCount: Boolean = true,
+  /** The pick pad shows only the keyway and the chamber mouths. */
+  val blind: Boolean = false,
+  /** The pin to mark as binding on the pick pad, or -1 to mark none. */
+  val bindingPin: Int = -1,
+)
+
+fun BenchUiState.display(): BenchDisplay {
+  val tier = game?.tier ?: return BenchDisplay(bindingPin = if (hints) bindingPin else -1)
+  return BenchDisplay(
+    showWrenchZones = tier.showWrenchZones,
+    seizeAt = tier.seizeAt,
+    showSetCount = tier.showSetCount,
+    blind = blind,
+  )
+}
 
 /** The one-line headline the status block shows. Pin numbers here are 1-based, as labelled. */
 sealed interface BenchStatus {

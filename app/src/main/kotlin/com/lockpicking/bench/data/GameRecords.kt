@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.GameClock
@@ -11,15 +12,32 @@ import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
 import kotlinx.coroutines.flow.first
 
+/** What is kept for one lock on one tier. */
+data class GameRecord(
+  /** The best single-pin time, or null if it has never been opened that way. */
+  val hookMillis: Long? = null,
+  /** The best raked time, or null. */
+  val rakeMillis: Long? = null,
+  /** The most stars a round has earned, 0 if none has been finished since stars were kept. */
+  val stars: Int = 0,
+)
+
 /**
- * Best times per lock, tier and tool, kept between launches. A lock that was raked is timed
- * against other raked rounds, so a rake cannot wipe out a single-pin record.
+ * Best times per lock, tier and tool, and the most stars per lock and tier, kept between
+ * launches. A lock that was raked is timed against other raked rounds, so a rake cannot wipe
+ * out a single-pin record. Stars are the round's, whichever tool opened it.
  */
 interface GameRecords {
   suspend fun bestMillis(lock: LockModel, tier: GameTier, tool: PickTool = PickTool.Hook): Long?
 
   /** Records [millis] unless a faster time is already kept. */
   suspend fun saveBest(lock: LockModel, tier: GameTier, millis: Long, tool: PickTool = PickTool.Hook)
+
+  /** Records [stars] unless a round on this lock and tier has already earned more. */
+  suspend fun saveStars(lock: LockModel, tier: GameTier, stars: Int)
+
+  /** Everything kept, for every lock on every tier, in one read. */
+  suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord>
 }
 
 class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameRecords {
@@ -32,6 +50,29 @@ class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameReco
       if (kept == null || millis < kept) prefs[key] = millis
     }
   }
+
+  override suspend fun saveStars(lock: LockModel, tier: GameTier, stars: Int) {
+    val key = starsKey(lock, tier)
+    store.edit { prefs -> if (stars > (prefs[key] ?: 0)) prefs[key] = stars }
+  }
+
+  override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> {
+    val prefs = store.data.first()
+    return buildMap {
+      for (lock in LockModel.entries) {
+        for (tier in GameTier.entries) {
+          val record = GameRecord(
+            hookMillis = prefs[key(lock, tier, PickTool.Hook)],
+            rakeMillis = prefs[key(lock, tier, PickTool.Rake)],
+            stars = prefs[starsKey(lock, tier)] ?: 0,
+          )
+          put(lock to tier, record)
+        }
+      }
+    }
+  }
+
+  private fun starsKey(lock: LockModel, tier: GameTier) = intPreferencesKey("stars_${lock.id}_${tier.name.lowercase()}")
 
   /**
    * The trainer keeps the keys it had when it was the only lock, and hook times the keys they

@@ -1,11 +1,13 @@
 package com.lockpicking.bench.ui.bench
 
 import android.view.ViewConfiguration
-import androidx.activity.compose.ReportDrawnWhen
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -44,10 +46,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lockpicking.bench.R
 import com.lockpicking.bench.domain.bench.PickTool
-import com.lockpicking.bench.domain.game.GameTier
-import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.LockReadout
-import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.bench.feedback.LockFeedback
 import com.lockpicking.bench.ui.bench.feedback.LockHaptics
 import com.lockpicking.bench.ui.bench.feedback.LockSoundEngine
@@ -61,18 +60,13 @@ import com.lockpicking.bench.ui.bench.juice.JuiceRules
 import com.lockpicking.bench.ui.bench.juice.juiceShake
 import com.lockpicking.bench.ui.bench.juice.rememberBenchJuice
 import com.lockpicking.bench.ui.bench.scene.BenchScene
-import com.lockpicking.bench.ui.components.BenchButton
-import com.lockpicking.bench.ui.components.ControlBar
-import com.lockpicking.bench.ui.components.GameStatusBlock
-import com.lockpicking.bench.ui.components.GuidePanel
 import com.lockpicking.bench.ui.components.PickPad
 import com.lockpicking.bench.ui.components.PickPadInset
-import com.lockpicking.bench.ui.components.ResultsCard
-import com.lockpicking.bench.ui.components.StatusBlock
 import com.lockpicking.bench.ui.components.TensionLever
 import com.lockpicking.bench.ui.components.Vignette
 import com.lockpicking.bench.ui.components.WrenchThrowLength
-import com.lockpicking.bench.ui.components.arrive
+import com.lockpicking.bench.ui.game.GameOverlays
+import com.lockpicking.bench.ui.game.GameTopBar
 import com.lockpicking.bench.ui.theme.BenchColors
 import com.lockpicking.bench.ui.theme.BenchType
 import org.koin.compose.viewmodel.koinViewModel
@@ -87,9 +81,6 @@ private val HudTopBand = 68.dp
 private val TensionZoneWidth = 132.dp
 private val PickPadWidth = 264.dp
 private val HudMargin = 12.dp
-private val DrawerWidth = 480.dp
-private val ResultsWidth = 280.dp
-private val GuideWidth = 560.dp
 
 /** The parts of the HUD the touch router has to know the whereabouts of. */
 enum class HudPart {
@@ -111,9 +102,15 @@ enum class HudPart {
   /** The guide, which takes its own touches. */
   Guide,
 
+  /** The question a game asks before it is given up, which takes its own touches. */
+  Confirm,
+
   /** The hook and rake switch in the pick pad's header: buttons, not part of the trackpad around them. */
   Tool,
 }
+
+/** The parts that take their own touches, wherever they lie over a thumb zone or the scene. */
+private val BlockingParts = listOf(HudPart.Controls, HudPart.Results, HudPart.Guide, HudPart.Confirm, HudPart.Tool)
 
 /**
  * Tells the [router] where the HUD is. The HUD reports window pixels; the router's touches
@@ -131,7 +128,7 @@ private class TouchLayout(private val router: BenchTouchRouter) {
     }
     router.wrenchBounds = local(HudPart.Wrench) ?: TouchRect.Empty
     router.pickBounds = local(HudPart.Pick) ?: TouchRect.Empty
-    router.blocked = listOfNotNull(local(HudPart.Controls), local(HudPart.Results), local(HudPart.Guide), local(HudPart.Tool))
+    router.blocked = BlockingParts.mapNotNull(::local)
   }
 }
 
@@ -142,12 +139,14 @@ private class TouchLayout(private val router: BenchTouchRouter) {
 fun Modifier.reportBounds(onBounds: (Rect) -> Unit): Modifier =
   onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) { onBounds(it.boundsInWindow.toRect()) }
 
-/** Wires the bench screen to its [LockBenchViewModel]. */
+/**
+ * The bench, wired to its [LockBenchViewModel]: the sandbox's bench with its drawer and guide,
+ * or, while a game is on, the game's with nothing on it but the round. [onHome] leaves the
+ * sandbox; a game is left by giving it up, which the view model hears.
+ */
 @Composable
-fun LockBenchRoute(viewModel: LockBenchViewModel = koinViewModel()) {
+fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewModel()) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
-  // Fully drawn once the splash lets go: the saved lock is known and the bench is on screen.
-  ReportDrawnWhen { state.restored }
   // Snapshot state, read only in the draw phase of the canvases that follow it.
   val motionTick = viewModel.motionTick
 
@@ -197,7 +196,32 @@ fun LockBenchRoute(viewModel: LockBenchViewModel = koinViewModel()) {
   SideEffect(touch, blind) { touch.router.cameraLocked = blind }
   val meter = remember { FrameMeter() }
 
-  LockBenchScreen(
+  var drawerOpen by rememberSaveable { mutableStateOf(false) }
+  var guideOpen by rememberSaveable { mutableStateOf(false) }
+  var confirmQuit by rememberSaveable { mutableStateOf(false) }
+  val game = state.game
+  val quitGame = {
+    touch.router.letGo()
+    confirmQuit = false
+    viewModel.onGameQuit()
+  }
+  val swapHands = {
+    // The zones are about to change places under whatever thumbs are down.
+    touch.router.letGo()
+    viewModel.onHandsSwapped()
+  }
+  // The thumb zones lie along the edges a back swipe starts from, so a round is never thrown
+  // away by one: back asks first. The guide, when open, takes back for itself.
+  BackHandler {
+    when {
+      game == null -> onHome()
+      confirmQuit -> confirmQuit = false
+      game.result != null -> quitGame()
+      else -> confirmQuit = true
+    }
+  }
+
+  BenchFrame(
     state = state,
     motionTick = motionTick,
     pins = viewModel.readout,
@@ -205,56 +229,92 @@ fun LockBenchRoute(viewModel: LockBenchViewModel = koinViewModel()) {
     plugDegrees = { viewModel.pose?.plugDegrees ?: 0f },
     pickZ = { viewModel.pose?.pickZ ?: Float.NaN },
     pickY = { viewModel.pose?.pickY ?: 0f },
-    meter = meter,
-    telemetry = viewModel::telemetry,
-    onExplodeChange = viewModel::onExplodeChanged,
-    onExplodedToggle = viewModel::onExplodedToggled,
-    onHintsToggle = viewModel::onHintsToggled,
-    onGhostToggle = viewModel::onGhostToggled,
-    onReset = {
-      touch.router.letGo()
-      viewModel.onReset()
-    },
-    onSwapHands = {
-      // The zones are about to change places under whatever thumbs are down.
-      touch.router.letGo()
-      viewModel.onHandsSwapped()
-    },
-    onPreset = viewModel::onPresetSelected,
     onTool = { tool ->
       // The pick comes out of the lock; the thumb on the wrench stays where it is.
       touch.router.letGoOfPick()
       viewModel.onToolSelected(tool)
     },
-    onLock = { lock ->
-      // The lock under the thumbs is about to be taken off the bench.
-      touch.router.letGo()
-      viewModel.onLockSelected(lock)
-    },
-    onPlay = { tier ->
-      touch.router.letGo()
-      viewModel.onGameStarted(tier)
-    },
-    onQuit = {
-      touch.router.letGo()
-      viewModel.onGameQuit()
-    },
-    // The guide covers the thumb zones: nothing stays held under it.
-    onGuide = touch.router::letGo,
-    onNextLock = {
-      touch.router.letGo()
-      viewModel.onNextLock()
-    },
-    gameElapsedMillis = viewModel::gameElapsedMillis,
     juice = juice,
     onPlaced = layout::place,
+    topBar = {
+      if (game != null) {
+        GameTopBar(
+          state = state,
+          game = game,
+          elapsedMillis = viewModel::gameElapsedMillis,
+          onSwapHands = swapHands,
+          onGiveUp = { confirmQuit = true },
+        )
+      } else {
+        SandboxTopBar(
+          state = state,
+          meter = meter,
+          telemetry = viewModel::telemetry,
+          guideOpen = guideOpen,
+          drawerOpen = drawerOpen,
+          onGuideToggle = {
+            if (!guideOpen) {
+              drawerOpen = false
+              // The guide covers the thumb zones: nothing stays held under it.
+              touch.router.letGo()
+            }
+            guideOpen = !guideOpen
+          },
+          onDrawerToggle = {
+            drawerOpen = !drawerOpen
+            if (drawerOpen) guideOpen = false
+          },
+        )
+      }
+    },
+    overlays = {
+      if (game != null) {
+        GameOverlays(
+          game = game,
+          confirmQuit = confirmQuit,
+          onNextLock = {
+            touch.router.letGo()
+            viewModel.onNextLock()
+          },
+          onQuit = quitGame,
+          onKeepPicking = { confirmQuit = false },
+          onPlaced = layout::place,
+        )
+      } else {
+        SandboxOverlays(
+          state = state,
+          drawerOpen = drawerOpen,
+          guideOpen = guideOpen,
+          onGuideClose = { guideOpen = false },
+          controls = SandboxControls(
+            onExplodeChange = viewModel::onExplodeChanged,
+            onExplodedToggle = viewModel::onExplodedToggled,
+            onHintsToggle = viewModel::onHintsToggled,
+            onGhostToggle = viewModel::onGhostToggled,
+            onReset = {
+              touch.router.letGo()
+              viewModel.onReset()
+            },
+            onSwapHands = swapHands,
+            onPreset = viewModel::onPresetSelected,
+            onLock = { lock ->
+              // The lock under the thumbs is about to be taken off the bench.
+              touch.router.letGo()
+              viewModel.onLockSelected(lock)
+            },
+            onHome = onHome,
+          ),
+          onPlaced = layout::place,
+        )
+      }
+    },
   ) { contentPadding ->
     // Until the saved lock is known the splash screen is still up: load nothing.
     if (state.restored) BenchScene(
       host = viewModel,
       lock = state.lock,
       modelInfo = state.modelInfo,
-      preset = state.preset,
+      preset = state.camera,
       presetResetKey = state.presetResetKey,
       contentPadding = contentPadding,
       meter = meter,
@@ -265,14 +325,14 @@ fun LockBenchRoute(viewModel: LockBenchViewModel = koinViewModel()) {
 }
 
 /**
- * The bench layout, for a phone held in landscape in two hands: the 3D [scene] full-bleed,
- * the tension zone under one thumb and the pick pad under the other, and everything else out
- * of their way in a drawer. Stateless; [scene] gets the padding that frames the lock between
- * the two zones, and [onPlaced] hears where the parts of the HUD that matter to touch have
- * been laid out, in window pixels.
+ * The bench both modes share, for a phone held in landscape in two hands: the 3D [scene]
+ * full-bleed, the tension zone under one thumb and the pick pad under the other. What goes
+ * along the top ([topBar]) and over the bench ([overlays]) is the mode's own. Stateless;
+ * [scene] gets the padding that frames the lock between the two zones, and [onPlaced] hears
+ * where the thumb zones have been laid out, in window pixels.
  */
 @Composable
-fun LockBenchScreen(
+fun BenchFrame(
   state: BenchUiState,
   motionTick: IntState,
   pins: LockReadout?,
@@ -280,29 +340,14 @@ fun LockBenchScreen(
   plugDegrees: () -> Float,
   pickZ: () -> Float,
   pickY: () -> Float,
-  meter: FrameMeter,
-  telemetry: () -> BenchTelemetry?,
-  onExplodeChange: (Float) -> Unit,
-  onExplodedToggle: () -> Unit,
-  onHintsToggle: () -> Unit,
-  onGhostToggle: () -> Unit,
-  onReset: () -> Unit,
-  onSwapHands: () -> Unit,
-  onPreset: (CameraPreset) -> Unit,
-  onLock: (LockModel) -> Unit,
   onTool: (PickTool) -> Unit,
-  onPlay: (GameTier) -> Unit,
-  onQuit: () -> Unit,
-  onNextLock: () -> Unit,
-  onGuide: () -> Unit,
-  gameElapsedMillis: () -> Long,
+  topBar: @Composable RowScope.() -> Unit,
+  overlays: @Composable BoxScope.() -> Unit,
   modifier: Modifier = Modifier,
   juice: BenchJuice = rememberBenchJuice(),
   onPlaced: (HudPart, Rect) -> Unit = { _, _ -> },
   scene: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
-  var drawerOpen by rememberSaveable { mutableStateOf(false) }
-  var guideOpen by rememberSaveable { mutableStateOf(false) }
   val direction = LocalLayoutDirection.current
   val insets = WindowInsets.safeDrawing.asPaddingValues()
   // Tension is the left hand's job unless the hands are swapped.
@@ -315,6 +360,7 @@ fun LockBenchScreen(
     end = insets.calculateEndPadding(direction) + HudMargin + rightZone,
     bottom = insets.calculateBottomPadding(),
   )
+  val display = state.display()
 
   Box(modifier.fillMaxSize().background(BenchColors.Ink)) {
     scene(sceneInsets)
@@ -325,37 +371,7 @@ fun LockBenchScreen(
         .padding(insets)
         .padding(horizontal = HudMargin, vertical = 8.dp),
     ) {
-      Row(Modifier.fillMaxWidth().align(Alignment.TopStart).juiceShake(juice), verticalAlignment = Alignment.Top) {
-        val game = state.game
-        if (game != null) {
-          GameStatusBlock(game, state.lock, state.setCount, state.pinCount, gameElapsedMillis, Modifier.weight(1f).padding(end = 12.dp))
-        } else {
-          StatusBlock(state.status(), state.swapHands, Modifier.weight(1f).padding(end = 12.dp))
-          // Pin lift in millimetres and the plug's angle: not for a blind round.
-          LiveStatsPill(state.modelInfo, meter, telemetry)
-        }
-        // The primer is for the open bench: a blind round's clock would run on under it.
-        Row(Modifier.padding(start = 8.dp).width(96.dp)) {
-          BenchButton(
-            stringResource(R.string.control_guide),
-            selected = guideOpen,
-            enabled = state.game == null,
-            icon = R.drawable.ic_hud_guide,
-          ) {
-            if (!guideOpen) {
-              drawerOpen = false
-              onGuide()
-            }
-            guideOpen = !guideOpen
-          }
-        }
-        Row(Modifier.padding(start = 8.dp).width(96.dp)) {
-          BenchButton(stringResource(R.string.control_menu), selected = drawerOpen, icon = R.drawable.ic_hud_bench) {
-            drawerOpen = !drawerOpen
-            if (drawerOpen) guideOpen = false
-          }
-        }
-      }
+      Row(Modifier.fillMaxWidth().align(Alignment.TopStart).juiceShake(juice), verticalAlignment = Alignment.Top, content = topBar)
       state.loadError?.let {
         Text(
           stringResource(R.string.model_load_failed, it),
@@ -372,9 +388,9 @@ fun LockBenchScreen(
           motionTick = motionTick,
           torque = torque,
           plugDegrees = plugDegrees,
-          showZones = state.game?.tier?.showWrenchZones ?: true,
-          seizeAt = state.game?.tier?.seizeAt ?: LockMechanics.T_HEAVY,
-          showSetTicks = state.game?.tier?.showSetCount ?: true,
+          showZones = display.showWrenchZones,
+          seizeAt = display.seizeAt,
+          showSetTicks = display.showSetCount,
           modifier = zone
             .align(if (wrenchOnLeft) Alignment.BottomStart else Alignment.BottomEnd)
             .width(TensionZoneWidth)
@@ -389,13 +405,12 @@ fun LockBenchScreen(
           setPulse = state.setPulse,
           setCount = state.setCount,
           opened = state.opened,
-          // Which pin is binding is exactly what the hints give away.
-          bindingPin = if (state.hints) state.bindingPin else -1,
+          bindingPin = display.bindingPin,
           selectedPin = state.selectedPin,
           pickZ = pickZ,
           pickY = pickY,
-          blind = state.blind,
-          showSetCount = state.game?.tier?.showSetCount ?: true,
+          blind = display.blind,
+          showSetCount = display.showSetCount,
           tool = state.tool,
           onTool = onTool.takeIf { state.hasRake },
           onToolSwitchPlaced = { onPlaced(HudPart.Tool, it) },
@@ -409,77 +424,12 @@ fun LockBenchScreen(
       }
       // With no lock on the bench there is no pad, and no switch on it to keep touches off.
       DisposableEffect(geometry != null) { onDispose { onPlaced(HudPart.Tool, Rect.Zero) } }
-      val result = state.game?.result
-      if (result != null) {
-        ResultsCard(
-          result = result,
-          onNext = onNextLock,
-          onQuit = onQuit,
-          modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .width(ResultsWidth)
-            .reportBounds { onPlaced(HudPart.Results, it) },
-        )
-      }
-      DisposableEffect(result != null) { onDispose { onPlaced(HudPart.Results, Rect.Zero) } }
-      if (drawerOpen) {
-        ControlBar(
-          explode = state.explode,
-          exploded = state.exploded,
-          hints = state.hints,
-          ghost = state.ghost,
-          swapHands = state.swapHands,
-          preset = state.preset,
-          lock = state.lock,
-          gameTier = state.game?.tier,
-          blind = state.blind,
-          onExplodeChange = onExplodeChange,
-          onExplodedToggle = onExplodedToggle,
-          onHintsToggle = onHintsToggle,
-          onGhostToggle = onGhostToggle,
-          onReset = onReset,
-          onSwapHands = onSwapHands,
-          onPreset = onPreset,
-          onLock = onLock,
-          onPlay = {
-            drawerOpen = false
-            onPlay(it)
-          },
-          onQuit = {
-            drawerOpen = false
-            onQuit()
-          },
-          modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = 56.dp)
-            .width(DrawerWidth)
-            .reportBounds { onPlaced(HudPart.Controls, it) }
-            .arrive(),
-        )
-      }
-      // A closed drawer is not in the way of anything.
-      DisposableEffect(drawerOpen) { onDispose { onPlaced(HudPart.Controls, Rect.Zero) } }
-      if (guideOpen) {
-        GuidePanel(
-          onClose = { guideOpen = false },
-          modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 56.dp)
-            .width(GuideWidth)
-            .fillMaxHeight()
-            .reportBounds { onPlaced(HudPart.Guide, it) }
-            .arrive(),
-        )
-      }
-      DisposableEffect(guideOpen) { onDispose { onPlaced(HudPart.Guide, Rect.Zero) } }
+      overlays()
     }
-    // Over everything, and takes no touches: flashes, confetti, the banner on release.
+    // Over everything, and takes no touches: flashes, confetti, and in the sandbox the banner on release.
     JuiceOverlay(juice, sceneInsets, showBanner = state.game == null)
   }
 }
 
 /** What the HUD may celebrate: only what the bench already shows. */
-private fun BenchUiState.juiceRules() = JuiceRules(
-  showSets = game?.tier?.showSetCount ?: true,
-  showPins = !blind,
-)
+private fun BenchUiState.juiceRules() = display().let { JuiceRules(showSets = it.showSetCount, showPins = !it.blind) }

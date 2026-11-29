@@ -91,9 +91,9 @@ The **WRENCH** zone shows the torque against the marks where a spool can pass, w
 
 ## Blind game
 
-The **PLAY** row in the **BENCH** drawer starts a blind round. The camera holds on the keyway from the lock's solid side, the pick pad shows only the keyway and the chamber mouths, and hints, ghost, exploded view and the stats are off. Each lock binds in a freshly shuffled order, so you can't learn the answer, only how to feel for it.
+**GAME** on the start screen opens a board of every lock at every tier, with its par, your best time and the most stars you have earned there. Tap one to start a blind round on it. The camera holds on the keyway from the lock's solid side, the pick pad shows only the keyway and the chamber mouths, and none of the sandbox's aids are there: no guide, hints, ghost, exploded view or stats. Each lock binds in a freshly shuffled order, so you can't learn the answer, only how to feel for it.
 
-The clock starts on your first pull of the wrench and stops when the shackle releases. Then the camera swings round to the cutaway so you can see what you felt. Mistakes are drops (letting go with pins set), oversets and seizes. Three stars means a clean pick under par; best times are kept per lock and tier.
+The clock starts on your first pull of the wrench and stops when the shackle releases. Then the camera swings round to the cutaway so you can see what you felt. Mistakes are drops (letting go with pins set), oversets and seizes. Three stars means a clean pick under par; best times and stars are kept per lock and tier.
 
 You can rake in a blind round. Once the rake has lifted in a lock, that round is timed against your other raked rounds on that lock and tier, so a raked Laminated lock cannot wipe out a single-pin record. The results card says when a round was raked.
 
@@ -103,13 +103,15 @@ You can rake in a blind round. Once the rake has lifted in a lock, that round is
 | **JOURNEYMAN** | The wrench's zones, but no set count. Par 60 s. |
 | **MASTER** | A bare wrench slot, no set count, and pins that seize at a lighter pull. Par 75 s. |
 
-Those pars are the trainer's. The Laminated lock gets three quarters of them and the Alloy 5-Pin one and three quarters. A round is played on whichever lock is on the bench, and the lock cannot be swapped while it is being picked.
+Those pars are the trainer's. The Laminated lock gets three quarters of them and the Alloy 5-Pin one and three quarters. The lock and tier are chosen on the board, and stay the same until you go back to it.
 
-The plug dial's needle stays on every tier, because a real picker feels the plug creep. Its per-set ticks go with the set count. Tap the shackle (or **NEXT LOCK**) to deal the next lock, or **GIVE UP** to go back to the open bench.
+The plug dial's needle stays on every tier, because a real picker feels the plug creep. Its per-set ticks go with the set count. Tap the shackle (or **NEXT LOCK**) to deal the next lock, or **DONE** to go back to the board. **GIVE UP**, or the back gesture, asks before it throws a round away. The sandbox is left exactly as it was: a game never touches its hints, ghost, exploded view or camera.
 
 ## Views
 
-The **BENCH** button in the top corner opens a drawer, so nothing sits under your thumbs while you pick. The **GUIDE** button beside it opens a short primer on the parts of the lock and why picking works; the long version is [docs/LOCKSPORT.md](docs/LOCKSPORT.md). It is off during a blind round.
+The app opens on a start screen with two ways in: **SANDBOX**, the open bench with everything on show, and **GAME**, the blind game above. Back from either returns to it.
+
+In the sandbox, the **BENCH** button in the top corner opens a drawer, so nothing sits under your thumbs while you pick. The **GUIDE** button beside it opens a short primer on the parts of the lock and why picking works; the long version is [docs/LOCKSPORT.md](docs/LOCKSPORT.md).
 
 <p align="center">
   <img src="docs/screenshots/guide.png" width="70%" alt="The GUIDE panel open over the bench, explaining the rules, the parts of the lock and the shear line" />
@@ -124,6 +126,7 @@ The **BENCH** button in the top corner opens a drawer, so nothing sits under you
 | **EXPLODED** / **EXPLODE** slider | Pulls the parts apart. |
 | **SWAP HANDS** | Puts tension under the right thumb and the pick under the left. |
 | **RESET** | Relocks the padlock. |
+| **HOME** | Back to the start screen. |
 
 Drag anywhere between the two zones to orbit the camera, and pinch to zoom. The camera holds still while either zone is held.
 
@@ -135,10 +138,14 @@ app/src/main/kotlin/com/lockpicking/bench/
     lock/                 LockMechanics: the pin-tumbler state machine
     bench/                BenchSimulation: frame-stepped lock, keyway, hook and rake, plug and shackle
     model/, motion/       LockModel, LockGeometry, springs, easing, RigPose, FrameClock
-  data/                   LockAssetRepository, the .glb summary parser and saved best times
+  data/                   LockAssetRepository, the .glb summary parser, saved best times and stars
   di/AppModule.kt         Koin module
   ui/
-    bench/                LockBenchViewModel, the screen, touch routing, haptics and sound
+    LockBenchApp.kt       the start screen, and the sandbox and the game behind it
+    home/                 the start screen
+    bench/                LockBenchViewModel, the bench both modes share, the sandbox's HUD,
+                          touch routing, haptics and sound
+    game/                 GameSession, the game's setup screen and its HUD
     bench/scene/          SceneView scene and LockRig, which poses the glTF nodes
     components/           pick pad, tension zone, control drawer, status block, stats pill
     theme/                colours, type and BenchTheme

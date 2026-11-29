@@ -10,7 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.lockpicking.bench.ui.bench.LockBenchRoute
+import com.lockpicking.bench.ui.LockBenchApp
 import com.lockpicking.bench.ui.bench.LockBenchViewModel
 import com.lockpicking.bench.ui.theme.BenchTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -18,7 +18,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 private const val SPLASH_FADE_MILLIS = 220L
 
 class MainActivity : ComponentActivity() {
-  /** The same view model the bench screen gets: the activity is its owner. */
+  /** The same view model the app's screens get: the activity is its owner. */
   private val bench: LockBenchViewModel by viewModel()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     )
     setContent {
       BenchTheme {
-        LockBenchRoute()
+        LockBenchApp()
       }
     }
   }

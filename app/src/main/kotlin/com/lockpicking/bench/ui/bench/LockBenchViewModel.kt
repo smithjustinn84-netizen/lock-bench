@@ -11,7 +11,6 @@ import com.lockpicking.bench.domain.bench.BenchSimulation
 import com.lockpicking.bench.domain.bench.BenchSnapshot
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.GameClock
-import com.lockpicking.bench.domain.game.GameRound
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockEvent
 import com.lockpicking.bench.domain.lock.LockMechanics
@@ -24,6 +23,7 @@ import com.lockpicking.bench.ui.bench.feedback.LockFeedback
 import com.lockpicking.bench.ui.bench.input.PickInput
 import com.lockpicking.bench.ui.bench.input.WrenchInput
 import com.lockpicking.bench.ui.bench.scene.BenchSceneHost
+import com.lockpicking.bench.ui.game.GameSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -39,8 +39,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import java.io.IOException
-import kotlin.math.roundToInt
-import kotlin.random.Random
 
 /**
  * Owns the bench's state for the life of the screen, rotation included.
@@ -52,13 +50,13 @@ import kotlin.random.Random
  * It also swaps locks. A lock is a model, so choosing one ([onLockSelected]) empties the bench
  * until the scene has loaded and bound the new one.
  *
- * It also runs the blind game: a [GameRound] deals a lock with a shuffled binding order,
- * scores what the lock reports, and times the round on [clock].
+ * The bench is the same one in both modes. In the sandbox it is the user's to set up; in a
+ * game the [GameSession] deals each lock, and the sandbox's own settings are left as they were.
  */
 class LockBenchViewModel(
   private val assets: LockAssetRepository,
-  private val records: GameRecords,
-  private val clock: GameClock,
+  records: GameRecords,
+  clock: GameClock,
   private val prefs: BenchPrefs,
 ) : ViewModel(), PickInput, WrenchInput, BenchSceneHost {
 
@@ -89,11 +87,7 @@ class LockBenchViewModel(
   private val wake = Channel<Unit>(Channel.CONFLATED)
   private var simulation: BenchSimulation? = null
   private var lastSnapshot: BenchSnapshot? = null
-  private var round: GameRound? = null
-  private val random = Random.Default
-
-  /** Whether the hints were on before a game turned them off, to give them back after. */
-  private var sandboxHints = true
+  private val session = GameSession(records, clock, viewModelScope, update = ::updateGame)
 
   /** Live pin travel, or null until the model has bound. */
   val readout: LockReadout? get() = simulation?.readout
@@ -108,7 +102,6 @@ class LockBenchViewModel(
     // so the trainer never flashes up first.
     viewModelScope.launch {
       val saved = prefs.load()
-      sandboxHints = saved.hints
       _uiState.update {
         it.copy(
           lock = saved.lock,
@@ -142,28 +135,32 @@ class LockBenchViewModel(
   }
 
   /**
-   * Puts [lock] on the bench. The lock that was there goes at once, simulation and all; the new
-   * one arrives when the scene has loaded its model and calls [onModelBound]. Not while a blind
-   * round is being picked: that lock has to be opened or given up first.
+   * Puts [lock] on the sandbox's bench. The lock that was there goes at once, simulation and
+   * all; the new one arrives when the scene has loaded its model and calls [onModelBound]. A
+   * game chooses its own lock when it starts.
    */
   fun onLockSelected(lock: LockModel) {
-    if (!_uiState.value.restored || picking() || lock == _uiState.value.lock) return
-    val hints = if (_uiState.value.game != null) sandboxHints else _uiState.value.hints
-    round = null
+    val state = _uiState.value
+    if (!state.restored || state.game != null || lock == state.lock) return
+    putOnBench(lock)
+  }
+
+  private fun putOnBench(lock: LockModel) {
     simulation = null
     lastSnapshot = null
     _motionTick.intValue = 0
     _uiState.update {
       BenchUiState(
         lock = lock,
-        hints = hints,
+        hints = it.hints,
         tool = it.tool,
         explode = it.explode,
         ghost = it.ghost,
         swapHands = it.swapHands,
-        preset = if (it.game != null) CameraPreset.ShearSide else it.preset,
+        preset = it.preset,
         presetResetKey = it.presetResetKey + 1,
         restored = true,
+        game = it.game,
       )
     }
     viewModelScope.launch { prefs.saveLock(lock) }
@@ -180,13 +177,16 @@ class LockBenchViewModel(
     val current = simulation
     if (current == null || current.geometry != geometry) {
       val state = _uiState.value
+      val sandbox = state.game == null
       simulation = BenchSimulation(geometry, ::emit).apply {
-        setExplode(state.explode)
-        setGhost(state.ghost)
+        // A game shows the lock whole and solid, whatever the sandbox was left showing.
+        setExplode(if (sandbox) state.explode else 0f)
+        setGhost(sandbox && state.ghost)
         setTool(if (geometry.rake != null) state.tool else PickTool.Hook)
-        round?.let { deal(it.bindingOrder, it.tier.seizeAt) }
       }
       lastSnapshot = null
+      // A game that started before its lock was on the bench gets its first lock dealt now.
+      if (!sandbox) dealRound()
     }
     _uiState.update { it.copy(geometry = geometry, loadError = null) }
     publish()
@@ -238,7 +238,7 @@ class LockBenchViewModel(
   override val pickDepth: Float get() = simulation?.pickDepthNow ?: 0f
 
   override fun onPickMoved(depth: Float, lift: Float) {
-    if (lift > 0f && simulation?.tool == PickTool.Rake) markRaked()
+    if (lift > 0f && simulation?.tool == PickTool.Rake) session.markRaked()
     act { movePick(depth, lift * liftRange) }
   }
 
@@ -263,7 +263,7 @@ class LockBenchViewModel(
   override fun onWrenchPulled(amount: Float) {
     val sim = simulation ?: return
     // The clock starts with the first pull on a lock that is ready to be picked.
-    if (!sim.isOpen) round?.start(clock.nowMillis())
+    if (!sim.isOpen) session.start()
     act { pullWrench(amount) }
   }
 
@@ -271,12 +271,13 @@ class LockBenchViewModel(
 
   // ── Controls ────────────────────────────────────────────────────────────────────────────────
 
+  // The sandbox's own settings. A game has no use for them and never changes them.
+
   fun onHintsToggled() {
-    if (picking()) return
+    if (_uiState.value.game != null) return
     val hints = !_uiState.value.hints
     _uiState.update { it.copy(hints = hints) }
-    // After a round the hints go back to the bench's own when the game ends: only those are kept.
-    if (_uiState.value.game == null) viewModelScope.launch { prefs.saveHints(hints) }
+    viewModelScope.launch { prefs.saveHints(hints) }
   }
 
   fun onHandsSwapped() {
@@ -299,7 +300,7 @@ class LockBenchViewModel(
   fun onReset() = act { reset() }
 
   fun onExplodeChanged(amount: Float) {
-    if (picking()) return
+    if (_uiState.value.game != null) return
     val clamped = amount.coerceIn(0f, 1f)
     _uiState.update { it.copy(explode = clamped) }
     act { setExplode(clamped) }
@@ -308,19 +309,17 @@ class LockBenchViewModel(
   fun onExplodedToggled() = onExplodeChanged(if (_uiState.value.exploded) 0f else 1f)
 
   fun onGhostToggled() {
-    if (picking()) return
+    if (_uiState.value.game != null) return
     val ghost = !_uiState.value.ghost
     _uiState.update { it.copy(ghost = ghost) }
     act { setGhost(ghost) }
-    // A round turns the ghost off for itself; seeing through the reveal after one is not kept.
-    if (_uiState.value.game == null) viewModelScope.launch { prefs.saveGhost(ghost) }
+    viewModelScope.launch { prefs.saveGhost(ghost) }
   }
 
   fun onPresetSelected(preset: CameraPreset) {
-    if (picking()) return
+    if (_uiState.value.game != null) return
     _uiState.update { it.copy(preset = preset, presetResetKey = it.presetResetKey + 1) }
-    // Looking around the reveal after a round is not a choice for the open bench.
-    if (_uiState.value.game == null) viewModelScope.launch { prefs.savePreset(preset) }
+    viewModelScope.launch { prefs.savePreset(preset) }
   }
 
   /**
@@ -336,114 +335,72 @@ class LockBenchViewModel(
 
   // ── Game ────────────────────────────────────────────────────────────────────────────────────
 
-  /** Deal the first blind lock of [tier]. Needs the model bound. */
-  fun onGameStarted(tier: GameTier) {
-    if (simulation == null) return
-    if (_uiState.value.game == null) sandboxHints = _uiState.value.hints
-    round = null
-    dealRound(tier, lockNumber = 1)
+  /**
+   * Start a game of [tier] on [lock]. The game is on at once; its first lock is dealt as soon
+   * as [lock] is on the bench, which is now if it already is.
+   */
+  fun onGameStarted(lock: LockModel, tier: GameTier) {
+    val state = _uiState.value
+    if (!state.restored) return
+    session.end()
+    _uiState.update { it.copy(game = GameUiState(tier = tier, lockNumber = 1, bestMillis = null), presetResetKey = it.presetResetKey + 1) }
+    if (lock != state.lock) putOnBench(lock) else dealRound()
   }
 
   /** Relock and deal another lock of the same tier. */
   fun onNextLock() {
     val game = _uiState.value.game ?: return
-    dealRound(game.tier, game.lockNumber + 1)
+    _uiState.update {
+      it.copy(
+        game = GameUiState(tier = game.tier, lockNumber = game.lockNumber + 1, bestMillis = null),
+        presetResetKey = it.presetResetKey + 1,
+      )
+    }
+    dealRound()
   }
 
-  /** Give up the round and go back to the open bench with its usual lock. */
+  /** End the game, given up or done with. The bench goes back to the sandbox as it was left. */
   fun onGameQuit() {
-    if (_uiState.value.game == null) return
-    round = null
-    simulation?.let { it.deal(LockMechanics.defaultBindingOrder(it.geometry.pinCount)) }
-    _uiState.update {
-      it.copy(game = null, hints = sandboxHints, preset = CameraPreset.ShearSide, presetResetKey = it.presetResetKey + 1)
+    val state = _uiState.value
+    if (state.game == null) return
+    session.end()
+    simulation?.run {
+      deal(LockMechanics.defaultBindingOrder(geometry.pinCount))
+      setExplode(state.explode)
+      setGhost(state.ghost)
     }
+    _uiState.update { it.copy(game = null, presetResetKey = it.presetResetKey + 1) }
     publish()
     wake()
   }
 
   /** The app went behind another: stop the clock. */
-  fun onPaused() {
-    round?.pause(clock.nowMillis())
-  }
+  fun onPaused() = session.pause()
 
-  fun onResumed() {
-    round?.resume(clock.nowMillis())
-  }
+  fun onResumed() = session.resume()
 
   /** Time on the round's clock, for a timer that polls it. Zero outside a game. */
-  fun gameElapsedMillis(): Long = round?.elapsed(clock.nowMillis()) ?: 0L
+  fun gameElapsedMillis(): Long = session.elapsedMillis()
 
-  /** True while a blind round is being picked: the bench's see-through aids are off limits. */
-  private fun picking(): Boolean = _uiState.value.game?.let { it.result == null } == true
-
-  private fun dealRound(tier: GameTier, lockNumber: Int) {
+  /** Deals the game's next lock on the bench, once there is a lock there to deal on. */
+  private fun dealRound() {
     val sim = simulation ?: return
-    val lock = _uiState.value.lock
-    val par = (tier.parSeconds * lock.parFactor).roundToInt()
-    val next = GameRound(tier, sim.geometry.pinCount, random, previousOrder = round?.bindingOrder, parSeconds = par)
-    round = next
+    val state = _uiState.value
+    val tier = state.game?.tier ?: return
+    val round = session.deal(state.lock, tier, sim.geometry.pinCount)
     sim.setExplode(0f)
     sim.setGhost(false)
-    sim.deal(next.bindingOrder, tier.seizeAt)
-    _uiState.update {
-      it.copy(
-        game = GameUiState(tier = tier, lockNumber = lockNumber, bestMillis = null),
-        hints = false,
-        ghost = false,
-        explode = 0f,
-        // The keyway from the solid side: the cut half of the housing is never in view.
-        preset = CameraPreset.Blind,
-        presetResetKey = it.presetResetKey + 1,
-      )
-    }
+    sim.deal(round.bindingOrder, tier.seizeAt)
     publish()
     wake()
-    // The best time comes off disk a moment later; it only matters once the round is scored.
-    viewModelScope.launch {
-      val best = records.bestMillis(lock, tier) ?: return@launch
-      if (round !== next) return@launch
-      _uiState.update { state -> state.copy(game = state.game?.takeIf { it.result == null }?.copy(bestMillis = best) ?: state.game) }
-    }
   }
 
-  /**
-   * The rake has gone to work on a blind lock: from here the round is timed against raked
-   * rounds. Until that best time is read, there is none to show or to beat.
-   */
-  private fun markRaked() {
-    val current = round ?: return
-    if (current.raked || current.finished) return
-    current.markRaked()
-    val lock = _uiState.value.lock
-    _uiState.update { it.copy(game = it.game?.copy(raked = true, bestMillis = null)) }
-    viewModelScope.launch {
-      val best = records.bestMillis(lock, current.tier, PickTool.Rake) ?: return@launch
-      if (round !== current) return@launch
-      _uiState.update { state -> state.copy(game = state.game?.takeIf { it.result == null }?.copy(bestMillis = best) ?: state.game) }
-    }
-  }
-
-  private fun scoreEvent(event: LockEvent) {
-    val current = round ?: return
-    val before = current.mistakes
-    if (current.onEvent(event, clock.nowMillis())) {
-      val lock = _uiState.value.lock
-      val previousBest = _uiState.value.game?.bestMillis
-      val result = current.result(previousBest)
-      val tool = if (current.raked) PickTool.Rake else PickTool.Hook
-      if (result.newBest) viewModelScope.launch { records.saveBest(lock, current.tier, result.timeMillis, tool) }
-      val best = if (result.newBest) result.timeMillis else previousBest
-      _uiState.update {
-        it.copy(
-          game = it.game?.copy(result = result, mistakes = result.mistakes, bestMillis = best),
-          // The reveal: round to the cut side, to see what you felt.
-          preset = CameraPreset.ShearSide,
-          presetResetKey = it.presetResetKey + 1,
-        )
-      }
-    } else if (current.mistakes != before) {
-      _uiState.update { it.copy(game = it.game?.copy(mistakes = current.mistakes)) }
+  /** Changes the game the HUD shows, if one is on. A change of camera sends the camera there. */
+  private fun updateGame(transform: (GameUiState) -> GameUiState) {
+    _uiState.update { state ->
+      val game = state.game ?: return@update state
+      val next = transform(game)
+      state.copy(game = next, presetResetKey = if (next.camera != game.camera) state.presetResetKey + 1 else state.presetResetKey)
     }
   }
 
@@ -458,7 +415,7 @@ class LockBenchViewModel(
   }
 
   private fun emit(event: LockEvent) {
-    scoreEvent(event)
+    session.score(event)
     val feedback = LockFeedback(event, simulation?.pose?.torque ?: 0f)
     val texture = event is LockEvent.Grit || event is LockEvent.SpringTick || event === LockEvent.WardScrape
     if (texture) _textures.tryEmit(feedback) else _events.trySend(feedback)

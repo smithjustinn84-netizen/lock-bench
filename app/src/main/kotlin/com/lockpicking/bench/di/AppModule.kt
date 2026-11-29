@@ -15,6 +15,7 @@ import com.lockpicking.bench.data.LockAssetRepository
 import com.lockpicking.bench.data.SystemGameClock
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.ui.bench.LockBenchViewModel
+import com.lockpicking.bench.ui.game.GameSetupViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.koin.android.ext.koin.androidContext
@@ -42,4 +43,5 @@ val appModule = module {
   single<BenchPrefs> { DataStoreBenchPrefs(preferencesStore(androidContext(), "bench_prefs")) }
   single<GameClock> { SystemGameClock }
   viewModelOf(::LockBenchViewModel)
+  viewModelOf(::GameSetupViewModel)
 }

@@ -34,7 +34,9 @@
     <string name="percent">%1$d%%</string>
     <string name="toggle_on">On</string>
     <string name="toggle_off">Off</string>
-    <string name="control_play">PLAY</string>
+    <string name="control_leave">LEAVE</string>
+    <string name="control_home">HOME</string>
+    <string name="control_back">BACK</string>
     <string name="control_lock">LOCK</string>
 
     <!-- Locks -->
@@ -63,7 +65,25 @@
     <string name="game_breakdown" tools:ignore="PluralsCandidate">%1$d dropped · %2$d overset · %3$d seized</string>
     <string name="game_par">Three stars: clean and under %1$d s.</string>
     <string name="game_next">NEXT LOCK</string>
-    <string name="game_quit">QUIT</string>
+    <string name="game_quit">DONE</string>
+    <string name="game_give_up_title">GIVE UP THIS LOCK?</string>
+    <string name="game_give_up_body">The round will not be scored.</string>
+    <string name="game_keep_picking">KEEP PICKING</string>
+
+    <!-- Start screen -->
+    <string name="home_sandbox">SANDBOX</string>
+    <string name="home_sandbox_blurb">The open bench. See inside the lock, read the hints, take your time.</string>
+    <string name="home_game">GAME</string>
+    <string name="home_game_blurb">Blind rounds against the clock. Stars and best times on every lock.</string>
+
+    <!-- Game setup -->
+    <string name="setup_title">PICK A LOCK AND A TIER</string>
+    <string name="setup_hint">Three stars: a clean pick under par.</string>
+    <string name="setup_par">par %1$d s</string>
+    <string name="setup_no_time">no time yet</string>
+    <string name="setup_raked">raked %1$s</string>
+    <!-- %1$s is the lock, %2$s the tier. -->
+    <string name="cd_setup_play">Play %1$s, %2$s</string>
     <string name="game_raked">Raked. Timed against your other raked rounds.</string>
     <string name="game_tap_shackle">Or tap the shackle for the next lock.</string>
 

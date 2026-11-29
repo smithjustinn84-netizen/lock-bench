@@ -14,6 +14,9 @@ internal const val TARGET_PACKAGE = "com.lockpicking.bench"
 private val PICK_PAD = By.descStartsWith("Pick pad")
 private val TENSION_ZONE = By.descStartsWith("Tension zone")
 
+// The start screen's sandbox card: its title (home_sandbox) opens the card's merged text.
+private val SANDBOX_CARD = By.textStartsWith("SANDBOX")
+
 private const val BENCH_TIMEOUT_MS = 15_000L
 
 // A swipe is ~5 ms a step: these are deliberate thumb strokes, not flings.
@@ -27,10 +30,12 @@ private const val MIDDLE = 0.5f
 
 /**
  * Cold start as the player sees it: the splash holds until the view model has restored the
- * saved lock, then the bench draws with both thumb zones. Waits for the pick pad, which is
- * only there once the bench is.
+ * saved lock, then the start screen draws. From there into the sandbox, where the bench draws
+ * with both thumb zones. Waits for the pick pad, which is only there once the bench is.
  */
 internal fun MacrobenchmarkScope.waitForBench() {
+  check(device.wait(Until.hasObject(SANDBOX_CARD), BENCH_TIMEOUT_MS)) { "The start screen never drew its sandbox card" }
+  device.findObject(SANDBOX_CARD).click()
   check(device.wait(Until.hasObject(PICK_PAD), BENCH_TIMEOUT_MS)) { "The bench never drew its pick pad" }
   device.waitForIdle()
 }

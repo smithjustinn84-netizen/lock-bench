@@ -1,6 +1,7 @@
 package com.lockpicking.bench.ui.bench
 
 import com.lockpicking.bench.data.BenchPrefs
+import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.data.LockAssetRepository
 import com.lockpicking.bench.data.SavedBench
@@ -66,11 +67,16 @@ class LockBenchViewModelTest {
   private class FakeRecords : GameRecords {
     val best = mutableMapOf<Pair<LockModel, GameTier>, Long>()
     val rakeBest = mutableMapOf<Pair<LockModel, GameTier>, Long>()
+    val stars = mutableMapOf<Pair<LockModel, GameTier>, Int>()
     private fun times(tool: PickTool) = if (tool == PickTool.Rake) rakeBest else best
     override suspend fun bestMillis(lock: LockModel, tier: GameTier, tool: PickTool): Long? = times(tool)[lock to tier]
     override suspend fun saveBest(lock: LockModel, tier: GameTier, millis: Long, tool: PickTool) {
       times(tool)[lock to tier] = millis
     }
+    override suspend fun saveStars(lock: LockModel, tier: GameTier, stars: Int) {
+      this.stars[lock to tier] = maxOf(stars, this.stars[lock to tier] ?: 0)
+    }
+    override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = error("the bench never reads the board")
   }
 
   private val records = FakeRecords()
@@ -389,35 +395,106 @@ class LockBenchViewModelTest {
   }
 
   @Test
-  fun `a blind round hides the bench's aids and ignores pin taps`() = runTest(dispatcher) {
+  fun `a game shows none of the sandbox's aids and ignores its controls`() = runTest(dispatcher) {
     val vm = bound(viewModel())
     vm.onGhostToggled()
-    vm.onGameStarted(GameTier.Journeyman)
+    vm.onExplodedToggled()
+    vm.onGameStarted(LockModel.Trainer, GameTier.Journeyman)
     val state = vm.uiState.value
     assertTrue(state.blind)
-    assertFalse(state.hints)
-    assertFalse(state.ghost)
-    assertEquals(CameraPreset.Blind, state.preset)
+    assertEquals(CameraPreset.Blind, state.camera)
+    // The lock is whole and solid, whatever the sandbox was showing.
+    play()
+    assertEquals(1f, vm.pose!!.bodyAlpha, 0.01f)
+    assertEquals(0f, vm.pose!!.explode, 0.01f)
 
-    // None of the see-through controls work while picking blind.
+    // None of the sandbox's controls reach a game.
     vm.onHintsToggled()
     vm.onGhostToggled()
-    vm.onPresetSelected(CameraPreset.ShearSide)
+    vm.onExplodeChanged(0f)
+    vm.onPresetSelected(CameraPreset.Isometric)
     vm.onWrenchPulled(0.5f)
     play(0.5f)
+    // No pin is named, and there is no tapping one up to the shear line.
+    assertEquals(-1, vm.uiState.value.display().bindingPin)
     vm.onPinTapped(vm.uiState.value.bindingPin)
     vm.onPickTapped(0.5f)
     play()
-    assertFalse(vm.uiState.value.hints)
-    assertFalse(vm.uiState.value.ghost)
-    assertEquals(CameraPreset.Blind, vm.uiState.value.preset)
+    assertEquals(CameraPreset.Blind, vm.uiState.value.camera)
+    assertEquals(1f, vm.pose!!.bodyAlpha, 0.01f)
     assertEquals(0, vm.uiState.value.setCount)
+  }
+
+  @Test
+  fun `the sandbox comes back from a game exactly as it was left`() = runTest(dispatcher) {
+    prefs.preset = CameraPreset.KeywayFront
+    val vm = bound(viewModel())
+    vm.onHintsToggled()
+    vm.onGhostToggled()
+    vm.onExplodedToggled()
+    advanceUntilIdle()
+
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
+    pickOpenByHand(vm)
+    // After the round, too, the sandbox's controls are out of reach.
+    vm.onHintsToggled()
+    vm.onGhostToggled()
+    vm.onPresetSelected(CameraPreset.Isometric)
+    vm.onGameQuit()
+    advanceUntilIdle()
+
+    val state = vm.uiState.value
+    assertNull(state.game)
+    assertFalse(state.hints)
+    assertTrue(state.ghost)
+    assertEquals(1f, state.explode, 0f)
+    assertEquals(CameraPreset.KeywayFront, state.camera)
+    play()
+    assertTrue(vm.pose!!.bodyAlpha < 1f)
+    assertEquals(1f, vm.pose!!.explode, 0.01f)
+    assertEquals(CameraPreset.KeywayFront, prefs.preset)
+    assertEquals(false, prefs.hints)
+    assertEquals(true, prefs.ghost)
+  }
+
+  @Test
+  fun `a game started before the lock is on the bench deals when it arrives`() = runTest(dispatcher) {
+    val vm = viewModel()
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
+    assertNotNull(vm.uiState.value.game)
+    assertNull(vm.readout)
+
+    bound(vm)
+    assertTrue(vm.uiState.value.blind)
+    vm.onWrenchPulled(0.3f)
+    play(1f)
+    assertTrue(vm.gameElapsedMillis() > 0L)
+  }
+
+  @Test
+  fun `a game on another lock puts that lock on the bench first`() = runTest(dispatcher) {
+    records.best[LockModel.Alloy5 to GameTier.Master] = 7_000L
+    val vm = bound(viewModel())
+    vm.onGameStarted(LockModel.Alloy5, GameTier.Master)
+    var state = vm.uiState.value
+    assertEquals(LockModel.Alloy5, state.lock)
+    assertEquals(GameTier.Master, state.game!!.tier)
+    // The trainer is gone and the new lock has not arrived: nothing to pick yet.
+    assertNull(vm.readout)
+
+    advanceUntilIdle()
+    vm.onModelBound(alloy5Geometry)
+    advanceUntilIdle()
+    state = vm.uiState.value
+    assertEquals(5, state.pinCount)
+    assertEquals(7_000L, state.game!!.bestMillis)
+    assertEquals(LockModel.Alloy5, prefs.lock)
   }
 
   @Test
   fun `the clock starts on the first pull and stops while paused`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     play(1f)
     assertEquals(0L, vm.gameElapsedMillis())
     vm.onWrenchPulled(0.3f)
@@ -435,7 +512,7 @@ class LockBenchViewModelTest {
   @Test
   fun `opening a blind lock scores the round, reveals the pins and keeps the best time`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     pickOpenByHand(vm)
     val state = vm.uiState.value
     assertTrue(state.opened)
@@ -443,9 +520,10 @@ class LockBenchViewModelTest {
     assertNotNull(result)
     result!!
     assertFalse("the reveal shows the pins", state.blind)
-    assertEquals(CameraPreset.ShearSide, state.preset)
+    assertEquals(CameraPreset.ShearSide, state.camera)
     assertTrue(result.newBest)
     assertEquals(result.timeMillis, records.best[LockModel.Trainer to GameTier.Apprentice])
+    assertEquals(result.stars, records.stars[LockModel.Trainer to GameTier.Apprentice])
     assertTrue(result.stars in 1..3)
 
     // The clock is stopped once the shackle releases.
@@ -467,7 +545,7 @@ class LockBenchViewModelTest {
   @Test
   fun `tapping the shackle after a blind round deals the next lock`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     pickOpenByHand(vm)
     assertTrue(vm.uiState.value.opened)
     assertTrue(vm.onShackleTapped())
@@ -476,14 +554,14 @@ class LockBenchViewModelTest {
     assertFalse(state.opened)
     assertTrue(state.blind)
     assertEquals(2, state.game!!.lockNumber)
-    assertEquals(CameraPreset.Blind, state.preset)
+    assertEquals(CameraPreset.Blind, state.camera)
     assertNull(state.game.result)
   }
 
   @Test
-  fun `giving up goes back to the open bench and its usual lock`() = runTest(dispatcher) {
+  fun `giving up goes back to the sandbox and its usual lock`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Master)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Master)
     vm.onGameQuit()
     play()
     val state = vm.uiState.value
@@ -570,32 +648,6 @@ class LockBenchViewModelTest {
   }
 
   @Test
-  fun `a ghost toggled after a blind round is not saved`() = runTest(dispatcher) {
-    val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
-    pickOpenByHand(vm)
-    vm.onGhostToggled()
-    advanceUntilIdle()
-    assertNull(prefs.ghost)
-  }
-
-  @Test
-  fun `a blind round's camera and hints are not saved over the bench's`() = runTest(dispatcher) {
-    prefs.preset = CameraPreset.KeywayFront
-    val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
-    pickOpenByHand(vm)
-    vm.onPresetSelected(CameraPreset.Isometric)
-    vm.onHintsToggled()
-    vm.onGameQuit()
-    advanceUntilIdle()
-    assertEquals(CameraPreset.KeywayFront, prefs.preset)
-    assertNull(prefs.hints)
-    // Giving up hands back the bench's own hints, which were on.
-    assertTrue(vm.uiState.value.hints)
-  }
-
-  @Test
   fun `a lock cannot be chosen before the saved one is read back`() = runTest(dispatcher) {
     prefs.lock = LockModel.Alloy5
     val vm = viewModel(restore = false)
@@ -608,7 +660,7 @@ class LockBenchViewModelTest {
   fun `a blind round shows the best time kept from before`() = runTest(dispatcher) {
     records.best[LockModel.Trainer to GameTier.Apprentice] = 42_000L
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     advanceTimeBy(1)
     assertEquals(42_000L, vm.uiState.value.game!!.bestMillis)
   }
@@ -616,7 +668,7 @@ class LockBenchViewModelTest {
   @Test
   fun `a blind round that is refused a lock change leaves the saved lock alone`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     vm.onLockSelected(LockModel.Laminated)
     advanceUntilIdle()
     assertNull(prefs.lock)
@@ -638,23 +690,21 @@ class LockBenchViewModelTest {
   @Test
   fun `a blind lock cannot be swapped for another while it is being picked`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     vm.onLockSelected(LockModel.Laminated)
     assertEquals(LockModel.Trainer, vm.uiState.value.lock)
     assertNotNull(vm.uiState.value.game)
   }
 
   @Test
-  fun `changing lock after a round ends the game and gives the hints back`() = runTest(dispatcher) {
+  fun `the lock cannot be swapped once a round is over either`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     pickOpenByHand(vm)
     assertNotNull(vm.uiState.value.game!!.result)
     vm.onLockSelected(LockModel.Laminated)
-    val state = vm.uiState.value
-    assertEquals(LockModel.Laminated, state.lock)
-    assertNull(state.game)
-    assertTrue(state.hints)
+    assertEquals(LockModel.Trainer, vm.uiState.value.lock)
+    assertNotNull(vm.uiState.value.game)
   }
 
   @Test
@@ -664,7 +714,8 @@ class LockBenchViewModelTest {
     vm.onModelBound(alloy5Geometry)
     backgroundScope.launch { vm.runFrameLoop(frameClock()) { _, _ -> } }
     records.best[LockModel.Trainer to GameTier.Apprentice] = 1_000L
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Alloy5, GameTier.Apprentice)
+    advanceUntilIdle()
     // The trainer's record is not this lock's.
     assertNull(vm.uiState.value.game!!.bestMillis)
   }
@@ -751,7 +802,7 @@ class LockBenchViewModelTest {
   fun `raking a blind lock open is a rake time and leaves the hook time alone`() = runTest(dispatcher) {
     records.best[LockModel.Trainer to GameTier.Apprentice] = 9_000L
     val vm = boundTo(viewModel(), laminatedGeometry)
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     advanceUntilIdle()
     assertEquals(9_000L, vm.uiState.value.game!!.bestMillis)
     assertFalse(vm.uiState.value.game!!.raked)
@@ -779,7 +830,7 @@ class LockBenchViewModelTest {
   @Test
   fun `a round the rake only started is still a rake round when the hook finishes it`() = runTest(dispatcher) {
     val vm = boundTo(viewModel(), laminatedGeometry)
-    vm.onGameStarted(GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
     vm.onToolSelected(PickTool.Rake)
     vm.onWrenchPulled(EASED)
     play(0.5f)
