@@ -14,11 +14,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lockpicking.bench.R
 import com.lockpicking.bench.ui.theme.BenchBrushes
 import com.lockpicking.bench.ui.theme.BenchColors
 import com.lockpicking.bench.ui.theme.BenchShapes
@@ -27,10 +35,12 @@ import kotlinx.coroutines.launch
 /** How far a panel rises as it arrives, and how long its fade takes. */
 private val ArriveRise = 18.dp
 private const val ARRIVE_FADE_MILLIS = 180
+private const val BRUSHED_GRAIN_ALPHA = 0.055f
+private const val BOTTOM_LIP_ALPHA = 0.45f
 
 /**
- * A bevelled gunmetal panel: lit from above, a gradient edge, and a highlight along its top
- * like light catching a machined lip.
+ * A bevelled brushed-gunmetal panel: lit from above, a gradient edge, ultra-subtle horizontal
+ * anodized micro-grain, and machined top/bottom chamfer lips.
  */
 @Composable
 fun Panel(
@@ -38,16 +48,26 @@ fun Panel(
   contentAlignment: Alignment = Alignment.TopStart,
   content: @Composable () -> Unit,
 ) {
+  val grainBitmap = ImageBitmap.imageResource(R.drawable.tex_brushed_metal)
+  val grainBrush = remember(grainBitmap) {
+    ShaderBrush(ImageShader(grainBitmap, TileMode.Repeated, TileMode.Repeated))
+  }
   Box(
     modifier
       .clip(BenchShapes.Panel)
       .background(BenchBrushes.Panel)
+      .drawBehind {
+        drawRect(brush = grainBrush, alpha = BRUSHED_GRAIN_ALPHA)
+      }
       .border(1.dp, BenchBrushes.PanelEdge, BenchShapes.Panel)
       .drawWithContent {
         drawContent()
         val inset = 14.dp.toPx()
-        val y = 1.5.dp.toPx()
-        drawLine(BenchColors.Bevel, Offset(inset, y), Offset(size.width - inset, y), strokeWidth = 1.dp.toPx())
+        val hair = 1.dp.toPx()
+        val topY = 1.5.dp.toPx()
+        val bottomY = size.height - 1.5.dp.toPx()
+        drawLine(BenchColors.Bevel, Offset(inset, topY), Offset(size.width - inset, topY), strokeWidth = hair)
+        drawLine(Color.Black.copy(alpha = BOTTOM_LIP_ALPHA), Offset(inset, bottomY), Offset(size.width - inset, bottomY), strokeWidth = hair)
       },
     contentAlignment = contentAlignment,
   ) { content() }

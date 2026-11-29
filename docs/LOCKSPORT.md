@@ -32,7 +32,7 @@ Turn on **EXPLODED** in the **BENCH** drawer to pull the lock apart like this, o
 | **Shear line** | The gap between the plug and the housing. A stack is out of the way when the split between its key pin and driver lines up with it. | The line across the columns, best seen from the SHEAR camera. |
 | **Land** | The solid metal between two chambers. The pick can push on it, but nothing moves. | The spaces between the columns. |
 
-A key pin, a driver and a spring make a **pin stack**. The trainer and the Master No. 3 have four stacks; the American 1100 has five.
+A key pin, a driver and a spring make a **pin stack**. The Laminated lock and the trainer have four stacks; the Alloy 5-Pin has five.
 
 ## How a key opens it
 
@@ -77,9 +77,9 @@ Plain drivers are flat cylinders. Most locks sold today also have **security pin
 
 | Pin | What it does | What you see in the app |
 | --- | --- | --- |
-| **Standard** | A plain cylinder. Lift it, it sets. | The Master No. 3 has only these. |
-| **Spool** | Thin in the middle, like a cotton reel. When it is lifted, its thin waist can sit on the shear line and let the plug turn much further than a real set. That is a **false set**. To beat it, keep lifting the spool and ease off the wrench until the plug turns back a little, called **counter-rotation**, and the spool sets. | Pins 2 and 3 on the trainer, pins 2 and 4 on the American 1100. The plug jumps round and hangs. |
-| **Serrated** | Ringed with fine grooves. Each groove clicks as it passes the shear line, so it feels like a set when it isn't. With heavy tension a groove catches and holds the pin. Keep tension light and keep lifting through the clicks. | Pins 1, 3 and 5 on the American 1100. |
+| **Standard** | A plain cylinder. Lift it, it sets. | The Laminated lock has only these. |
+| **Spool** | Thin in the middle, like a cotton reel. When it is lifted, its thin waist can sit on the shear line and let the plug turn much further than a real set. That is a **false set**. To beat it, keep lifting the spool and ease off the wrench until the plug turns back a little, called **counter-rotation**, and the spool sets. | Pins 2 and 3 on the trainer, pins 2 and 4 on the Alloy 5-Pin. The plug jumps round and hangs. |
+| **Serrated** | Ringed with fine grooves. Each groove clicks as it passes the shear line, so it feels like a set when it isn't. With heavy tension a groove catches and holds the pin. Keep tension light and keep lifting through the clicks. | Pins 1, 3 and 5 on the Alloy 5-Pin. |
 
 ## Raking
 
@@ -101,9 +101,9 @@ So raking gets you as far as the security pins and no further. A serrated pin yo
 
 They are bench models, made in the style of real locks, not copies of them.
 
-- **MASTER NO. 3**: four standard pins. Start here.
+- **LAMINATED**: four standard pins. Start here.
 - **TRAINER**: four pins, two of them spools. Where you learn false sets.
-- **AMERICAN 1100**: five pins, three serrated and two spools, packed closer together. The hard one.
+- **ALLOY 5-PIN**: five pins, three serrated and two spools, packed closer together. The hard one.
 
 ## Glossary
 

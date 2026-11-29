@@ -17,11 +17,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,10 +103,20 @@ fun TensionLever(
           .padding(top = 6.dp)
           .drawWithCache {
             val dialStroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
+            val trackW = TrackWidth.toPx()
+            val trackH = WrenchThrowLength.toPx() + SlideHeight.toPx()
+            val trackPath = Path().apply {
+              addRoundRect(RoundRect(Rect(0f, 0f, trackW, trackH), CornerRadius(5.dp.toPx())))
+            }
+            val slotShadow = Brush.verticalGradient(
+              listOf(Color.Black.copy(alpha = SLOT_SHADOW_ALPHA), Color.Transparent),
+              endY = 10.dp.toPx(),
+            )
+            val trackBorder = Stroke(width = 1.dp.toPx())
             onDrawBehind {
               // Read here so the wrench moving repaints the gauge, not the composition.
               motionTick.intValue
-              drawTrack(torque(), showZones, seizeAt)
+              drawTrack(torque(), showZones, seizeAt, trackPath, slotShadow, trackBorder)
               drawDial(abs(plugDegrees()), showSetTicks, dialStroke)
             }
           },
@@ -134,19 +149,38 @@ private val TorqueBand.tint: Color
   }
 
 /** The slot the slide runs in, shaded by what the torque does there, and the slide itself. */
-private fun DrawScope.drawTrack(torque: Float, showZones: Boolean, seizeAt: Float) {
+private fun DrawScope.drawTrack(
+  torque: Float,
+  showZones: Boolean,
+  seizeAt: Float,
+  trackPath: Path,
+  slotShadow: Brush,
+  trackBorder: Stroke,
+) {
   val width = TrackWidth.toPx()
   val slide = SlideHeight.toPx()
   val top = slide / 2f
   val travel = WrenchThrowLength.toPx()
+  val trackHeight = travel + slide
   fun y(t: Float) = top + WrenchThrow.fractionAt(t) * travel
 
-  drawRoundRect(BenchColors.Chamber, Offset(0f, 0f), Size(width, travel + slide), CornerRadius(4.dp.toPx()))
+  // Recessed machined groove with clipped torque zones and subtle top inner shadow.
+  drawPath(trackPath, color = BenchColors.Ink)
+  clipPath(trackPath) {
+    if (showZones) {
+      zone(y(LockMechanics.T_BIND), y(LockMechanics.T_EASED), width, BenchColors.Set.copy(alpha = 0.22f))
+      zone(y(LockMechanics.T_EASED), y(LockMechanics.T_SPOOL_BLOCK), width, BenchColors.Brass.copy(alpha = 0.14f))
+      zone(y(seizeAt), trackHeight, width, BenchColors.Fault.copy(alpha = 0.24f))
+    }
+    drawRect(brush = slotShadow, size = Size(width, 10.dp.toPx()))
+  }
+  drawPath(trackPath, color = BenchColors.Hairline, style = trackBorder)
   if (showZones) {
-    zone(y(LockMechanics.T_BIND), y(LockMechanics.T_EASED), width, BenchColors.Set.copy(alpha = 0.22f))
-    zone(y(LockMechanics.T_EASED), y(LockMechanics.T_SPOOL_BLOCK), width, BenchColors.Brass.copy(alpha = 0.14f))
-    zone(y(seizeAt), y(1f) + slide / 2f, width, BenchColors.Fault.copy(alpha = 0.22f))
-    fun mark(t: Float) = drawLine(BenchColors.Hairline, Offset(0f, y(t)), Offset(width + 5.dp.toPx(), y(t)), strokeWidth = 1.dp.toPx())
+    fun mark(t: Float) {
+      val my = y(t)
+      drawLine(BenchColors.Hairline, Offset(0f, my), Offset(width + 5.dp.toPx(), my), strokeWidth = 1.dp.toPx())
+      drawLine(BenchColors.Dim.copy(alpha = 0.55f), Offset(width + 1.dp.toPx(), my), Offset(width + 5.dp.toPx(), my), strokeWidth = 1.dp.toPx())
+    }
     mark(LockMechanics.T_BIND)
     mark(LockMechanics.T_EASED)
     mark(LockMechanics.T_SPOOL_BLOCK)
@@ -196,6 +230,8 @@ private fun DrawScope.drawGrip(color: Color, at: Offset, size: Size) {
   }
 }
 
+private const val SLOT_SHADOW_ALPHA = 0.5f
+private const val DIAL_BACKDROP_ALPHA = 0.55f
 private const val STEM_ALPHA = 0.55f
 private const val GLOW_PER_TORQUE = 0.5f
 private const val GLOW_ALPHA_BASE = 0.12f
@@ -218,6 +254,15 @@ private fun DrawScope.drawDial(plugDegrees: Float, showTicks: Boolean, arcStroke
     return Offset(pivot.x + r * sin(swing).toFloat(), pivot.y - r * cos(swing).toFloat())
   }
 
+  // Subtle recessed instrument watch-face wedge behind the scale.
+  drawArc(
+    color = BenchColors.Ink.copy(alpha = DIAL_BACKDROP_ALPHA),
+    startAngle = -90f,
+    sweepAngle = DIAL_SWEEP_DEGREES,
+    useCenter = true,
+    topLeft = Offset(pivot.x - radius, pivot.y - radius),
+    size = Size(radius * 2f, radius * 2f),
+  )
   drawArc(
     color = BenchColors.Hairline,
     startAngle = -90f,
@@ -248,13 +293,19 @@ private fun DrawScope.drawDial(plugDegrees: Float, showTicks: Boolean, arcStroke
       size = Size(radius * 2f, radius * 2f),
     )
   }
-  // One tick per set; anything the needle shows beyond the last of them is not a real set.
+  // One tick per set; halfway minor ticks give the dial a calibrated micrometer read.
   var tick = if (showTicks) 0f else Float.MAX_VALUE
+  val halfStep = LockMechanics.SET_DEGREES / 2f
   while (tick <= DIAL_FULL_DEGREES) {
-    drawLine(BenchColors.Dim, at(tick, radius - 5.dp.toPx()), at(tick, radius), strokeWidth = 1.dp.toPx())
+    drawLine(BenchColors.Dim, at(tick, radius - 5.dp.toPx()), at(tick, radius), strokeWidth = 1.1.dp.toPx())
+    val minor = tick + halfStep
+    if (minor <= DIAL_FULL_DEGREES) {
+      drawLine(BenchColors.Hairline, at(minor, radius - 2.8.dp.toPx()), at(minor, radius), strokeWidth = 0.9.dp.toPx())
+    }
     tick += LockMechanics.SET_DEGREES
   }
   drawLine(BenchColors.NickelLight, pivot, at(plugDegrees, radius - 3.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+  drawCircle(BenchColors.Ink, radius = 6.dp.toPx(), center = pivot)
   drawCircle(BenchColors.BrassDeep, radius = 5.dp.toPx(), center = pivot)
-  drawCircle(BenchColors.BrassLight, radius = 2.5.dp.toPx(), center = pivot)
+  drawCircle(BenchColors.BrassLight, radius = 2.2.dp.toPx(), center = pivot)
 }

@@ -16,8 +16,8 @@ import com.lockpicking.bench.domain.lock.TorqueBand
 import com.lockpicking.bench.domain.model.LockGeometry
 import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.domain.motion.FrameClock
-import com.lockpicking.bench.testing.american1100Geometry
-import com.lockpicking.bench.testing.master3Geometry
+import com.lockpicking.bench.testing.alloy5Geometry
+import com.lockpicking.bench.testing.laminatedGeometry
 import com.lockpicking.bench.testing.testGeometry
 import com.lockpicking.bench.testing.trainerGeometry
 import kotlinx.coroutines.Dispatchers
@@ -506,9 +506,9 @@ class LockBenchViewModelTest {
     play(0.5f)
     assertTrue(vm.uiState.value.tension)
 
-    vm.onLockSelected(LockModel.American1100)
+    vm.onLockSelected(LockModel.Alloy5)
     var state = vm.uiState.value
-    assertEquals(LockModel.American1100, state.lock)
+    assertEquals(LockModel.Alloy5, state.lock)
     // Nothing of the old lock is left to draw or to pick.
     assertNull(state.modelInfo)
     assertNull(state.geometry)
@@ -516,10 +516,10 @@ class LockBenchViewModelTest {
     assertFalse(state.tension)
 
     advanceUntilIdle()
-    assertEquals(listOf(LockModel.Trainer, LockModel.American1100), repository.asked)
+    assertEquals(listOf(LockModel.Trainer, LockModel.Alloy5), repository.asked)
     assertSame(modelInfo, vm.uiState.value.modelInfo)
 
-    vm.onModelBound(american1100Geometry)
+    vm.onModelBound(alloy5Geometry)
     state = vm.uiState.value
     assertEquals(5, state.pinCount)
     assertEquals(5, vm.readout!!.pinCount)
@@ -528,17 +528,17 @@ class LockBenchViewModelTest {
   @Test
   fun `the chosen lock is remembered for the next launch`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     advanceUntilIdle()
-    assertEquals(LockModel.Master3, prefs.lock)
+    assertEquals(LockModel.Laminated, prefs.lock)
 
     // Nothing is loaded until the saved lock is read back: the trainer never shows first.
     val next = viewModel(restore = false)
     assertTrue(repository.asked.isEmpty())
     advanceUntilIdle()
     assertTrue(next.uiState.value.restored)
-    assertEquals(LockModel.Master3, next.uiState.value.lock)
-    assertEquals(listOf(LockModel.Master3), repository.asked)
+    assertEquals(LockModel.Laminated, next.uiState.value.lock)
+    assertEquals(listOf(LockModel.Laminated), repository.asked)
   }
 
   @Test
@@ -597,11 +597,11 @@ class LockBenchViewModelTest {
 
   @Test
   fun `a lock cannot be chosen before the saved one is read back`() = runTest(dispatcher) {
-    prefs.lock = LockModel.American1100
+    prefs.lock = LockModel.Alloy5
     val vm = viewModel(restore = false)
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     advanceUntilIdle()
-    assertEquals(LockModel.American1100, vm.uiState.value.lock)
+    assertEquals(LockModel.Alloy5, vm.uiState.value.lock)
   }
 
   @Test
@@ -617,7 +617,7 @@ class LockBenchViewModelTest {
   fun `a blind round that is refused a lock change leaves the saved lock alone`() = runTest(dispatcher) {
     val vm = bound(viewModel())
     vm.onGameStarted(GameTier.Apprentice)
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     advanceUntilIdle()
     assertNull(prefs.lock)
   }
@@ -628,7 +628,7 @@ class LockBenchViewModelTest {
     vm.onHintsToggled()
     vm.onHandsSwapped()
     vm.onGhostToggled()
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     val state = vm.uiState.value
     assertFalse(state.hints)
     assertTrue(state.swapHands)
@@ -639,7 +639,7 @@ class LockBenchViewModelTest {
   fun `a blind lock cannot be swapped for another while it is being picked`() = runTest(dispatcher) {
     val vm = bound(viewModel())
     vm.onGameStarted(GameTier.Apprentice)
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     assertEquals(LockModel.Trainer, vm.uiState.value.lock)
     assertNotNull(vm.uiState.value.game)
   }
@@ -650,9 +650,9 @@ class LockBenchViewModelTest {
     vm.onGameStarted(GameTier.Apprentice)
     pickOpenByHand(vm)
     assertNotNull(vm.uiState.value.game!!.result)
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     val state = vm.uiState.value
-    assertEquals(LockModel.Master3, state.lock)
+    assertEquals(LockModel.Laminated, state.lock)
     assertNull(state.game)
     assertTrue(state.hints)
   }
@@ -660,8 +660,8 @@ class LockBenchViewModelTest {
   @Test
   fun `each lock keeps its own best times and stretches the par`() = runTest(dispatcher) {
     val vm = bound(viewModel())
-    vm.onLockSelected(LockModel.American1100)
-    vm.onModelBound(american1100Geometry)
+    vm.onLockSelected(LockModel.Alloy5)
+    vm.onModelBound(alloy5Geometry)
     backgroundScope.launch { vm.runFrameLoop(frameClock()) { _, _ -> } }
     records.best[LockModel.Trainer to GameTier.Apprentice] = 1_000L
     vm.onGameStarted(GameTier.Apprentice)
@@ -740,17 +740,17 @@ class LockBenchViewModelTest {
   fun `the rake stays in hand when the lock is changed`() = runTest(dispatcher) {
     val vm = boundTo(viewModel(), trainerGeometry)
     vm.onToolSelected(PickTool.Rake)
-    vm.onLockSelected(LockModel.Master3)
+    vm.onLockSelected(LockModel.Laminated)
     assertEquals(PickTool.Rake, vm.uiState.value.tool)
     advanceUntilIdle()
-    vm.onModelBound(master3Geometry)
+    vm.onModelBound(laminatedGeometry)
     assertEquals(PickTool.Rake, vm.pose!!.tool)
   }
 
   @Test
   fun `raking a blind lock open is a rake time and leaves the hook time alone`() = runTest(dispatcher) {
     records.best[LockModel.Trainer to GameTier.Apprentice] = 9_000L
-    val vm = boundTo(viewModel(), master3Geometry)
+    val vm = boundTo(viewModel(), laminatedGeometry)
     vm.onGameStarted(GameTier.Apprentice)
     advanceUntilIdle()
     assertEquals(9_000L, vm.uiState.value.game!!.bestMillis)
@@ -778,7 +778,7 @@ class LockBenchViewModelTest {
 
   @Test
   fun `a round the rake only started is still a rake round when the hook finishes it`() = runTest(dispatcher) {
-    val vm = boundTo(viewModel(), master3Geometry)
+    val vm = boundTo(viewModel(), laminatedGeometry)
     vm.onGameStarted(GameTier.Apprentice)
     vm.onToolSelected(PickTool.Rake)
     vm.onWrenchPulled(EASED)

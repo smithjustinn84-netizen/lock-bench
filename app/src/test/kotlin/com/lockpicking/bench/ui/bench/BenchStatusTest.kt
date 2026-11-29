@@ -1,7 +1,7 @@
 package com.lockpicking.bench.ui.bench
 
 import com.lockpicking.bench.domain.lock.TorqueBand
-import com.lockpicking.bench.testing.american1100Geometry
+import com.lockpicking.bench.testing.alloy5Geometry
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -26,7 +26,7 @@ class BenchStatusTest {
 
   @Test
   fun `a blocked pin reads as caught on a serrated driver and as ease off on a spool`() {
-    val state = BenchUiState(geometry = american1100Geometry, band = TorqueBand.Firm)
+    val state = BenchUiState(geometry = alloy5Geometry, band = TorqueBand.Firm)
     assertEquals(BenchStatus.Caught(pinNumber = 1), state.copy(blockedPin = 0).status())
     assertEquals(BenchStatus.EaseOff(pinNumber = 2), state.copy(blockedPin = 1).status())
   }

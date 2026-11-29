@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Open field manual booklet -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M3,5.5 C6,5.5 9.5,6.2 12,7.8 C14.5,6.2 18,5.5 21,5.5 V18 C18,18 14.5,18.7 12,20.2 C9.5,18.7 6,18 3,18 Z"
+        android:strokeColor="#DCDFE4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.7" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,7.8 V20.2"
+        android:strokeColor="#DCDFE4"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
+</vector>

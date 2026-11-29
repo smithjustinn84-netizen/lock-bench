@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Optical reticle crosshair -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,5.8 A6.2,6.2 0 1,0 12,18.2 A6.2,6.2 0 1,0 12,5.8 Z"
+        android:strokeColor="#DCDFE4"
+        android:strokeWidth="1.7" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,2.8 V6 M12,18 V21.2 M2.8,12 H6 M18,12 H21.2"
+        android:strokeColor="#DCDFE4"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.7" />
+    <path
+        android:fillColor="#DCDFE4"
+        android:pathData="M12,10.3 A1.7,1.7 0 1,0 12,13.7 A1.7,1.7 0 1,0 12,10.3 Z" />
+</vector>

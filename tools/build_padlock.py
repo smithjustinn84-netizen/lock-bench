@@ -1,23 +1,23 @@
 """
 Generates the Lock Bench padlocks: one cutaway .glb per lock, with procedural PBR surface maps.
 
+    laminated      laminated_padlock.glb      riveted laminated steel: 4 standard pins,
+                                              nothing to trip on
     trainer        cutaway_padlock.glb        anodized training block: 4 pins, two spools
-    master3        master_no3_padlock.glb     laminated steel in the style of a Master Lock No. 3:
-                                              4 standard pins, nothing to trip on
-    american1100   american_1100_padlock.glb  solid aluminium in the style of an American Lock 1100:
-                                              5 pins, serrated and spool drivers
+    alloy5         alloy_5pin_padlock.glb     solid red anodized aluminium: 5 pins,
+                                              serrated and spool drivers
 
 Run headless. With no names it builds every lock:
     /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py
-    /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py -- master3
+    /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py -- laminated
 
 Add `--previews DIR` after `--` to render studio stills of each lock using studio.hdr.
 
 Or build one into a running Blender, to look at it and turn it over. It goes into a scene of
-its own ("LockBench master3") and leaves whatever else is open alone:
+its own ("LockBench laminated") and leaves whatever else is open alone:
     import runpy
     lockbench = runpy.run_path("/path/to/tools/build_padlock.py")
-    lockbench["build"]("master3", live=True)
+    lockbench["build"]("laminated", live=True)
 
 Everything below is authored in glTF space so the numbers match what the Kotlin side sees:
     +Y up, +Z out of the keyway face (toward the viewer), +X is the cutaway side.
@@ -125,8 +125,8 @@ LOCKS = {
     "trainer": {},
     # Laminated steel plates riveted into a stack, a short shackle, and four plain pin stacks
     # in an open keyway. Nothing in it fights back: the lock to learn on.
-    "master3": dict(
-        FILE="master_no3_padlock.glb",
+    "laminated": dict(
+        FILE="laminated_padlock.glb",
         BODY_STYLE="laminated",
         BODY_X=0.235, BODY_Z=0.13,
         KEY_PIN_LEN=[0.058, 0.070, 0.050, 0.064],
@@ -149,8 +149,8 @@ LOCKS = {
     ),
     # A solid block of red anodized aluminium, taller than it is wide, with five stacks packed
     # closer together. Three serrated drivers and two spools: every one of them lies.
-    "american1100": dict(
-        FILE="american_1100_padlock.glb",
+    "alloy5": dict(
+        FILE="alloy_5pin_padlock.glb",
         BODY_STYLE="block",
         BODY_X=0.19, BODY_Z=0.15,
         BODY_Y1=0.34,
@@ -251,7 +251,7 @@ def begin(lock, live):
 def stash(lock):
     """Datablock names are one namespace per file, and the exporter needs each node to have
     exactly its contract name. Once a live build is exported its blocks are renamed out of the
-    way ("master3/Core_Plug"), so the next lock can use the bare names."""
+    way ("laminated/Core_Plug"), so the next lock can use the bare names."""
     for kind in _DATA:
         for block in getattr(bpy.data, kind):
             if block.name not in _EXISTING.get(kind, ()) and "/" not in block.name:
@@ -1002,7 +1002,7 @@ def build_body_trainer():
     return body
 
 
-# ── Body_Cutaway: laminated steel, in the style of a Master Lock No. 3 ────────────────────────
+# ── Body_Cutaway: riveted laminated steel plates ──────────────────────────────────────────────
 
 def rounded_rect(hx, hz, r, corner_segments):
     """(x, z) outline of a rectangle with half extents (hx, hz) and corners of radius r."""
@@ -1065,7 +1065,7 @@ def build_body_laminated():
     return body
 
 
-# ── Body_Cutaway: a solid aluminium block, in the style of an American Lock 1100 ──────────────
+# ── Body_Cutaway: solid red anodized aluminium block ─────────────────────────────────────────
 
 def build_body_block():
     corner = 0.030

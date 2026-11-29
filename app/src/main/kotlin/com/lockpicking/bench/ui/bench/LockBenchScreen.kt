@@ -87,7 +87,7 @@ private val HudTopBand = 68.dp
 private val TensionZoneWidth = 132.dp
 private val PickPadWidth = 264.dp
 private val HudMargin = 12.dp
-private val DrawerWidth = 400.dp
+private val DrawerWidth = 480.dp
 private val ResultsWidth = 280.dp
 private val GuideWidth = 560.dp
 
@@ -335,8 +335,13 @@ fun LockBenchScreen(
           LiveStatsPill(state.modelInfo, meter, telemetry)
         }
         // The primer is for the open bench: a blind round's clock would run on under it.
-        Row(Modifier.padding(start = 8.dp).width(84.dp)) {
-          BenchButton(stringResource(R.string.control_guide), selected = guideOpen, enabled = state.game == null) {
+        Row(Modifier.padding(start = 8.dp).width(96.dp)) {
+          BenchButton(
+            stringResource(R.string.control_guide),
+            selected = guideOpen,
+            enabled = state.game == null,
+            icon = R.drawable.ic_hud_guide,
+          ) {
             if (!guideOpen) {
               drawerOpen = false
               onGuide()
@@ -344,8 +349,8 @@ fun LockBenchScreen(
             guideOpen = !guideOpen
           }
         }
-        Row(Modifier.padding(start = 8.dp).width(84.dp)) {
-          BenchButton(stringResource(R.string.control_menu), selected = drawerOpen) {
+        Row(Modifier.padding(start = 8.dp).width(96.dp)) {
+          BenchButton(stringResource(R.string.control_menu), selected = drawerOpen, icon = R.drawable.ic_hud_bench) {
             drawerOpen = !drawerOpen
             if (drawerOpen) guideOpen = false
           }

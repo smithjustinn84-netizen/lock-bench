@@ -38,9 +38,9 @@
     <string name="control_lock">LOCK</string>
 
     <!-- Locks -->
+    <string name="lock_laminated">LAMINATED</string>
     <string name="lock_trainer">TRAINER</string>
-    <string name="lock_master3">MASTER NO. 3</string>
-    <string name="lock_american1100">AMERICAN 1100</string>
+    <string name="lock_alloy5">ALLOY 5-PIN</string>
     <string name="control_give_up">GIVE UP</string>
 
     <!-- Blind game -->
@@ -88,6 +88,18 @@
     <string name="guide_rake_title">RAKING</string>
     <string name="guide_rake_body">A rake is a wavy blade scrubbed in and out under every pin at once, with a light wrench. Plain pins set as its humps pass. A rake never sets a spool: the plug drops into a false set and it takes the hook to get out. A serrated pin only clicks: slow right down and rock one hump under it, or switch to the hook.</string>
     <string name="guide_more">The full primer, with a glossary, is docs/LOCKSPORT.md in the project.</string>
+    <string name="diagram_spring">SPRING</string>
+    <string name="diagram_driver">DRIVER</string>
+    <string name="diagram_shear">SHEAR</string>
+    <string name="diagram_key_pin">KEY PIN</string>
+    <string name="diagram_torque">TORQUE</string>
+    <string name="diagram_bind">BINDS</string>
+    <string name="diagram_false_set">FALSE SET</string>
+    <string name="diagram_counter_rotate">COUNTER\nROTATE</string>
+    <string name="diagram_click">CLICK</string>
+    <string name="diagram_set">SET</string>
+    <string name="diagram_overset">OVERSET</string>
+    <string name="diagram_ease_off">EASE OFF</string>
 
     <!-- Tension wrench -->
     <string name="wrench_title">WRENCH</string>

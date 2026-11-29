@@ -161,7 +161,7 @@ fun PickPad(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             PickTool.entries.forEach { option ->
-              BenchButton(stringResource(option.label), selected = option == tool) { onTool(option) }
+              BenchButton(stringResource(option.label), selected = option == tool, icon = option.icon) { onTool(option) }
             }
           }
         } else {
@@ -364,13 +364,20 @@ private const val SPRING_HALF_WIDTH = 0.36f
 private const val ZIG_MIDSTEP = 0.5f
 
 /** Room for the two tool buttons in the header. */
-private val ToolSwitchWidth = 148.dp
+private val ToolSwitchWidth = 172.dp
 
 /** The name a pick goes by on its button. */
 val PickTool.label: Int
   get() = when (this) {
     PickTool.Hook -> R.string.tool_hook
     PickTool.Rake -> R.string.tool_rake
+  }
+
+/** The hand-authored vector silhouette drawn beside each pick's name. */
+val PickTool.icon: Int
+  get() = when (this) {
+    PickTool.Hook -> R.drawable.ic_pick_hook
+    PickTool.Rake -> R.drawable.ic_pick_rake
   }
 
 /** Model Y to canvas Y. The stacks are drawn at their true proportions. */

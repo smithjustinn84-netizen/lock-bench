@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -103,11 +106,18 @@ fun GameStatusBlock(
         .background(Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.1f)))),
     )
     Column(Modifier.padding(start = 10.dp)) {
-      Text(
-        stringResource(R.string.game_title, stringResource(lock.label), tier, game.lockNumber),
-        style = BenchType.Label,
-        color = BenchColors.Dim,
-      )
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Image(
+          painter = painterResource(game.tier.crest),
+          contentDescription = null,
+          modifier = Modifier.size(14.dp),
+        )
+        Text(
+          stringResource(R.string.game_title, stringResource(lock.label), tier, game.lockNumber),
+          style = BenchType.Label,
+          color = BenchColors.Dim,
+        )
+      }
       Row(verticalAlignment = Alignment.Bottom) {
         Text(formatGameTime(elapsed), style = BenchType.Clock, color = accent)
         MistakeCount(game.mistakes, Modifier.padding(start = 14.dp, bottom = 4.dp))
@@ -162,7 +172,12 @@ fun ResultsCard(result: GameResult, onNext: () -> Unit, onQuit: () -> Unit, modi
   }
   Panel(modifier.arrive()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Image(
+          painter = painterResource(result.tier.crest),
+          contentDescription = null,
+          modifier = Modifier.size(26.dp),
+        )
         Text(stringResource(R.string.game_opened), style = BenchType.Headline, color = BenchColors.Set, modifier = Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
           repeat(MAX_STARS) { i -> Star(earned = i < result.stars, index = i) }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Triple-peak Bogota wave rake lockpick -->
+    <path
+        android:fillColor="#DCDFE4"
+        android:pathData="M2.5,14 H6.8 A1,1 0 0,1 7.8,15 V16 A1,1 0 0,1 6.8,17 H2.5 A1,1 0 0,1 1.5,16 V15 A1,1 0 0,1 2.5,14 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M7.5,15.5 H9.4 C10.4,15.5 10.7,10.5 11.7,10.5 C12.7,10.5 13.0,15.5 14.0,15.5 C15.0,15.5 15.3,10.0 16.3,10.0 C17.3,10.0 17.6,15.5 18.6,15.5 C19.6,15.5 19.9,11.0 20.9,11.0 C21.6,11.0 21.9,13.0 22.3,14.0"
+        android:strokeColor="#DCDFE4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.7" />
+</vector>

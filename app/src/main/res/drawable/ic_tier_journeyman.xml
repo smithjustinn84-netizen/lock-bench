@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Stamped brushed-nickel double-chevron crest (Journeyman) -->
+    <path
+        android:pathData="M12,2.5 L20,5.6 V12.4 C20,17.2 16.5,20.3 12,21.8 C7.5,20.3 4,17.2 4,12.4 V5.6 Z"
+        android:strokeColor="#5A616C"
+        android:strokeWidth="1.0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="12"
+                android:endY="21.8"
+                android:startX="12"
+                android:startY="2.5"
+                android:type="linear">
+                <item
+                    android:color="#E8EBF0"
+                    android:offset="0.0" />
+                <item
+                    android:color="#B9BDC4"
+                    android:offset="0.52" />
+                <item
+                    android:color="#7B828E"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Recessed inner plate -->
+    <path
+        android:fillColor="#161920"
+        android:pathData="M12,5.0 L17.6,7.2 V12.2 C17.6,15.6 15.1,18.0 12,19.2 C8.9,18.0 6.4,15.6 6.4,12.2 V7.2 Z" />
+    <!-- Double brushed-nickel chevrons -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M8.8,9.8 L12,12.5 L15.2,9.8 M8.8,13.6 L12,16.3 L15.2,13.6"
+        android:strokeColor="#E6E9EE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+</vector>

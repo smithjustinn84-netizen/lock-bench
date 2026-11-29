@@ -4,8 +4,8 @@ import com.lockpicking.bench.domain.lock.LockEvent
 import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.PinState
 import com.lockpicking.bench.domain.model.LockGeometry
-import com.lockpicking.bench.testing.american1100Geometry
-import com.lockpicking.bench.testing.master3Geometry
+import com.lockpicking.bench.testing.alloy5Geometry
+import com.lockpicking.bench.testing.laminatedGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,9 +40,9 @@ class LockLineupTest {
   fun `the laminated lock opens one tap a pin at any working tension`() {
     for (torque in listOf(0.15f, 0.4f, 0.7f)) {
       events.clear()
-      val sim = bench(master3Geometry)
+      val sim = bench(laminatedGeometry)
       sim.pull(torque)
-      sim.tapBindingPins(master3Geometry.pinCount)
+      sim.tapBindingPins(laminatedGeometry.pinCount)
       assertTrue("opens at $torque", sim.snapshot().opened)
       // Nothing in it to trip on.
       assertFalse(events.any { it is LockEvent.FalseSet || it is LockEvent.SerrationClick || it is LockEvent.SpoolBlocked })
@@ -51,19 +51,19 @@ class LockLineupTest {
 
   @Test
   fun `the aluminium lock has five stacks and its keyway reaches them all`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     assertEquals(5, sim.readout.pinCount)
     val depths = (0 until 5).map { sim.keyway.depthOf(it) }
     assertEquals(depths.sorted(), depths)
     assertTrue(depths.first() > 0f && depths.last() < 1f)
-    for (pin in 0 until 5) assertEquals(pin, sim.keyway.pinAt(american1100Geometry.pinZ[pin]))
+    for (pin in 0 until 5) assertEquals(pin, sim.keyway.pinAt(alloy5Geometry.pinZ[pin]))
   }
 
   @Test
   fun `the aluminium lock opens under light tension, through its serrations and both false sets`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     sim.pull(EASED)
-    sim.tapBindingPins(3 * american1100Geometry.pinCount)
+    sim.tapBindingPins(3 * alloy5Geometry.pinCount)
     assertTrue(sim.snapshot().opened)
     // Three serrated drivers, three grooves each.
     assertEquals(9, events.count { it is LockEvent.SerrationClick })
@@ -73,12 +73,12 @@ class LockLineupTest {
 
   @Test
   fun `the aluminium lock gives up nothing to a heavy hand`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     sim.pull(FIRM)
     val binding = sim.snapshot().bindingPin
-    assertTrue(american1100Geometry.pinSpecs[binding].serrated)
+    assertTrue(alloy5Geometry.pinSpecs[binding].serrated)
     // The hand pushes for the shear line and holds there: the first groove catches instead.
-    sim.hold(binding, american1100Geometry.pinSpecs[binding].liftToShear)
+    sim.hold(binding, alloy5Geometry.pinSpecs[binding].liftToShear)
     sim.settle()
     assertEquals(PinState.Resting, sim.readout.state(binding))
     assertEquals(binding, sim.snapshot().blockedPin)

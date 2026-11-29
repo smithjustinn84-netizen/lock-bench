@@ -1,17 +1,23 @@
 package com.lockpicking.bench.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,11 +28,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lockpicking.bench.R
 import com.lockpicking.bench.ui.theme.BenchBrushes
@@ -35,6 +44,8 @@ import com.lockpicking.bench.ui.theme.BenchShapes
 import com.lockpicking.bench.ui.theme.BenchType
 
 private val MinTouchHeight = 48.dp
+private val KeyIconSize = 15.dp
+private val KeyThumbSize = 26.dp
 
 /** How far a held button sinks. */
 private const val PRESSED_SCALE = 0.92f
@@ -42,13 +53,22 @@ private const val DISABLED_ALPHA = 0.38f
 
 /** A flat toggle. A solid brass key when on. */
 @Composable
-fun RowScope.BenchToggle(label: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+fun RowScope.BenchToggle(
+  label: String,
+  on: Boolean,
+  enabled: Boolean = true,
+  @DrawableRes icon: Int? = null,
+  onClick: () -> Unit,
+) {
   val state = stringResource(if (on) R.string.toggle_on else R.string.toggle_off)
   BenchKey(
     label = label,
     style = if (on) KeyStyle.Lit else KeyStyle.Plain,
     enabled = enabled,
     role = Role.Switch,
+    icon = icon,
+    thumbnail = null,
+    thumbnailSize = KeyThumbSize,
     onClick = onClick,
     modifier = Modifier.semantics { stateDescription = state },
   )
@@ -56,12 +76,23 @@ fun RowScope.BenchToggle(label: String, on: Boolean, enabled: Boolean = true, on
 
 /** A momentary button, or one of a set of exclusive choices when [selected] is used. */
 @Composable
-fun RowScope.BenchButton(label: String, selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun RowScope.BenchButton(
+  label: String,
+  selected: Boolean = false,
+  enabled: Boolean = true,
+  @DrawableRes icon: Int? = null,
+  @DrawableRes thumbnail: Int? = null,
+  thumbnailSize: Dp = KeyThumbSize,
+  onClick: () -> Unit,
+) {
   BenchKey(
     label = label,
     style = if (selected) KeyStyle.Chosen else KeyStyle.Plain,
     enabled = enabled,
     role = Role.Button,
+    icon = icon,
+    thumbnail = thumbnail,
+    thumbnailSize = thumbnailSize,
     onClick = onClick,
   )
 }
@@ -87,6 +118,9 @@ private fun RowScope.BenchKey(
   style: KeyStyle,
   enabled: Boolean,
   role: Role,
+  @DrawableRes icon: Int?,
+  @DrawableRes thumbnail: Int?,
+  thumbnailSize: Dp,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -133,12 +167,32 @@ private fun RowScope.BenchKey(
       .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = role, onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
-      label,
-      style = BenchType.Button,
-      color = textColor,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 4.dp),
-    )
+    Row(
+      Modifier.padding(horizontal = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (thumbnail != null) {
+        Image(
+          painter = painterResource(thumbnail),
+          contentDescription = null,
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(thumbnailSize),
+        )
+      } else if (icon != null) {
+        Icon(
+          painter = painterResource(icon),
+          contentDescription = null,
+          tint = textColor,
+          modifier = Modifier.size(KeyIconSize),
+        )
+      }
+      Text(
+        label,
+        style = BenchType.Button,
+        color = textColor,
+        textAlign = TextAlign.Center,
+      )
+    }
   }
 }

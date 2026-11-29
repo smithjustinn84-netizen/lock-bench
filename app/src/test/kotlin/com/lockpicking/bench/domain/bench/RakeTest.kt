@@ -4,8 +4,8 @@ import com.lockpicking.bench.domain.lock.LockEvent
 import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.PinState
 import com.lockpicking.bench.domain.model.LockGeometry
-import com.lockpicking.bench.testing.american1100Geometry
-import com.lockpicking.bench.testing.master3Geometry
+import com.lockpicking.bench.testing.alloy5Geometry
+import com.lockpicking.bench.testing.laminatedGeometry
 import com.lockpicking.bench.testing.trainerGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,7 +71,7 @@ class RakeTest {
   @Test
   fun `the laminated lock rakes open in a few strokes, whichever way it binds`() {
     for (order in permutations(4)) {
-      val sim = bench(master3Geometry, order)
+      val sim = bench(laminatedGeometry, order)
       sim.pull(EASED)
       sim.scrub(seconds = 4f)
       assertTrue("order $order", sim.snapshot().opened)
@@ -81,7 +81,7 @@ class RakeTest {
   @Test
   fun `it rakes open the same at half the frame rate and at a faster stroke`() {
     for ((fps, hz) in listOf(30 to 2f, 60 to 3f, 20 to 2f)) {
-      val sim = bench(master3Geometry)
+      val sim = bench(laminatedGeometry)
       sim.pull(EASED)
       sim.scrub(seconds = 4f, hz = hz, fps = fps)
       assertTrue("$fps fps at $hz strokes a second", sim.snapshot().opened)
@@ -90,7 +90,7 @@ class RakeTest {
 
   @Test
   fun `a rake held too low sets nothing`() {
-    val sim = bench(master3Geometry)
+    val sim = bench(laminatedGeometry)
     sim.pull(EASED)
     sim.scrub(seconds = 3f, low = 0.010f, high = 0.020f)
     assertEquals(0, sim.snapshot().setCount)
@@ -98,7 +98,7 @@ class RakeTest {
 
   @Test
   fun `under a firm wrench the rake oversets a pin and it stays jammed`() {
-    val sim = bench(master3Geometry)
+    val sim = bench(laminatedGeometry)
     sim.pull(FIRM)
     sim.scrub(seconds = 4f)
     assertFalse(sim.snapshot().opened)
@@ -117,7 +117,7 @@ class RakeTest {
 
   @Test
   fun `under a heavy wrench the rake moves nothing`() {
-    val sim = bench(master3Geometry)
+    val sim = bench(laminatedGeometry)
     sim.pull(HEAVY)
     sim.scrub(seconds = 3f)
     assertEquals(0, sim.snapshot().setCount)
@@ -126,7 +126,7 @@ class RakeTest {
 
   @Test
   fun `under a light wrench a passing peak does not overset the pin it set`() {
-    val sim = bench(master3Geometry)
+    val sim = bench(laminatedGeometry)
     sim.pull(EASED)
     // High enough to carry every pin well past its shear line.
     sim.scrub(seconds = 4f, low = 0.070f, high = 0.075f)
@@ -203,10 +203,10 @@ class RakeTest {
 
   @Test
   fun `the aluminium lock's spools hold out against rocking`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     sim.pull(EASED)
     sim.rock(times = 30)
-    assertSpoolsUnset(sim, american1100Geometry)
+    assertSpoolsUnset(sim, alloy5Geometry)
   }
 
   private fun assertSpoolsUnset(sim: BenchSimulation, geometry: LockGeometry, message: String = "") {
@@ -222,11 +222,11 @@ class RakeTest {
   fun `scrubbing the aluminium lock clicks its serrations and sets nothing`() {
     for (order in permutations(5).filterIndexed { i, _ -> i % 6 == 0 }) {
       events.clear()
-      val sim = bench(american1100Geometry, order)
+      val sim = bench(alloy5Geometry, order)
       sim.pull(EASED)
       sim.scrub(seconds = 5f, high = 0.070f)
       assertFalse("order $order", sim.snapshot().opened)
-      val pins = american1100Geometry.pinSpecs
+      val pins = alloy5Geometry.pinSpecs
       assertTrue("order $order", pins.indices.none { sim.readout.state(it) == PinState.Set && pins[it].serrated })
     }
     assertTrue(events.any { it is LockEvent.SerrationClick })
@@ -234,7 +234,7 @@ class RakeTest {
 
   @Test
   fun `a firm wrench makes a serration catch the rake`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     sim.pull(FIRM)
     sim.scrub(seconds = 3f, high = 0.070f)
     assertEquals(0, sim.snapshot().setCount)
@@ -243,10 +243,10 @@ class RakeTest {
 
   @Test
   fun `rocking a peak under a serrated pin carries it through its grooves to the set`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     sim.pull(EASED)
     val pin = sim.snapshot().bindingPin
-    assertTrue(american1100Geometry.pinSpecs[pin].serrated)
+    assertTrue(alloy5Geometry.pinSpecs[pin].serrated)
     sim.rock(times = 1)
     assertEquals(PinState.Set, sim.readout.state(pin))
     assertEquals(listOf(1, 2, 3), events.filterIsInstance<LockEvent.SerrationClick>().filter { it.pin == pin }.map { it.notch })
@@ -278,7 +278,7 @@ class RakeTest {
 
   @Test
   fun `a tap does nothing with the rake in`() {
-    val sim = bench(master3Geometry)
+    val sim = bench(laminatedGeometry)
     sim.pull(EASED)
     sim.nudge(sim.snapshot().bindingPin)
     sim.settle()
@@ -300,14 +300,14 @@ class RakeTest {
 
   @Test
   fun `the rake is not stopped by the lands and says nothing of them`() {
-    val sim = bench(master3Geometry)
+    val sim = bench(laminatedGeometry)
     sim.scrub(seconds = 2f)
     assertFalse(events.any { it == LockEvent.WardHit || it is LockEvent.PinTouched || it is LockEvent.HardStop })
   }
 
   @Test
   fun `a stop is heard once for each pin, not once a stroke`() {
-    val sim = bench(american1100Geometry)
+    val sim = bench(alloy5Geometry)
     sim.pull(FIRM)
     sim.scrub(seconds = 4f, hz = 3f, high = 0.070f)
     // Twelve strokes; without quietening every one of them would knock on the caught pin.

@@ -24,8 +24,8 @@ val testGeometry = LockGeometry(
   pickParkedY = -0.01f,
 )
 
-/** The laminated lock as `master_no3_padlock.glb` authors it: four plain stacks. */
-val master3Geometry = LockGeometry(
+/** The laminated lock as `laminated_padlock.glb` authors it: four plain stacks. */
+val laminatedGeometry = LockGeometry(
   pinSpecs = listOf(
     PinSpec(1, liftToShear = 0.042f, springRest = 0.162f),
     PinSpec(2, liftToShear = 0.030f, springRest = 0.150f),
@@ -46,8 +46,8 @@ val master3Geometry = LockGeometry(
   rake = RakeProfile.Standard,
 )
 
-/** The aluminium block as `american_1100_padlock.glb` authors it: five stacks, serrated and spooled turn about. */
-val american1100Geometry = LockGeometry(
+/** The aluminium block as `alloy_5pin_padlock.glb` authors it: five stacks, serrated and spooled turn about. */
+val alloy5Geometry = LockGeometry(
   pinSpecs = listOf(
     PinSpec(1, liftToShear = 0.040f, springRest = 0.160f, serrated = true),
     PinSpec(2, liftToShear = 0.026f, springRest = 0.146f, spool = true),
