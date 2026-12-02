@@ -9,6 +9,7 @@ val LockModel.thumbnail: Int
   get() = when (this) {
     LockModel.Laminated -> R.drawable.thumb_lock_laminated
     LockModel.Trainer -> R.drawable.thumb_lock_trainer
+    LockModel.Brass -> R.drawable.thumb_lock_brass
     LockModel.Alloy5 -> R.drawable.thumb_lock_alloy5
   }
 
@@ -17,6 +18,7 @@ val LockModel.label: Int
   get() = when (this) {
     LockModel.Laminated -> R.string.lock_laminated
     LockModel.Trainer -> R.string.lock_trainer
+    LockModel.Brass -> R.string.lock_brass
     LockModel.Alloy5 -> R.string.lock_alloy5
   }
 

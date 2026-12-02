@@ -21,6 +21,7 @@ OUT_DIR = ROOT / "app" / "src" / "main" / "res" / "drawable-nodpi"
 LOCKS = [
     ("laminated_padlock.glb", "thumb_lock_laminated.png"),
     ("cutaway_padlock.glb", "thumb_lock_trainer.png"),
+    ("brass_padlock.glb", "thumb_lock_brass.png"),
     ("alloy_5pin_padlock.glb", "thumb_lock_alloy5.png"),
 ]
 

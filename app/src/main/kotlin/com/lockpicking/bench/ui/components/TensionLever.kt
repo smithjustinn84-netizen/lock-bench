@@ -66,7 +66,7 @@ private const val DIAL_WEDGE_ALPHA = 0.12f
  * wrench feels — how hard it is pulling, and how far the plug has turned.
  *
  * The track is marked where the torque starts to hold the plug, where it is light enough for
- * a spool to turn the plug back, where a spool is stuck fast, and where the binding pin
+ * a spool or a mushroom to turn the plug back, where the first of the lock's is stuck fast, and where the binding pin
  * seizes. The dial's needle is the plug: it steps round on each set, swings well over on a
  * false set, and kicks back as a spool is worked out of one.
  *
@@ -85,10 +85,12 @@ fun TensionLever(
   modifier: Modifier = Modifier,
   /**
    * Whether the track is marked and the band named. Off, it is a bare slot: how hard is too
-   * hard is left to the hand. [seizeAt] is where the binding pin seizes on this lock.
+   * hard is left to the hand. [seizeAt] is where the binding pin seizes on this lock, and
+   * [waistBlockAt] where its first spool or mushroom is stuck fast.
    */
   showZones: Boolean = true,
   seizeAt: Float = LockMechanics.T_HEAVY,
+  waistBlockAt: Float = LockMechanics.T_SPOOL_BLOCK,
   /** Whether the dial is ticked once per set: the needle against the ticks counts the sets. */
   showSetTicks: Boolean = true,
 ) {
@@ -116,7 +118,7 @@ fun TensionLever(
             onDrawBehind {
               // Read here so the wrench moving repaints the gauge, not the composition.
               motionTick.intValue
-              drawTrack(torque(), showZones, seizeAt, trackStyle)
+              drawTrack(torque(), showZones, seizeAt, waistBlockAt, trackStyle)
               drawDial(abs(plugDegrees()), showSetTicks, dialStroke)
             }
           },
@@ -156,6 +158,7 @@ private fun DrawScope.drawTrack(
   torque: Float,
   showZones: Boolean,
   seizeAt: Float,
+  waistBlockAt: Float,
   style: TrackStyle,
 ) {
   val width = TrackWidth.toPx()
@@ -170,7 +173,7 @@ private fun DrawScope.drawTrack(
   clipPath(style.path) {
     if (showZones) {
       zone(y(LockMechanics.T_BIND), y(LockMechanics.T_EASED), width, BenchColors.Set.copy(alpha = 0.22f))
-      zone(y(LockMechanics.T_EASED), y(LockMechanics.T_SPOOL_BLOCK), width, BenchColors.Brass.copy(alpha = 0.14f))
+      zone(y(LockMechanics.T_EASED), y(waistBlockAt), width, BenchColors.Brass.copy(alpha = 0.14f))
       zone(y(seizeAt), trackHeight, width, BenchColors.Fault.copy(alpha = 0.24f))
     }
     drawRect(brush = style.slotShadow, size = Size(width, 10.dp.toPx()))
@@ -189,7 +192,7 @@ private fun DrawScope.drawTrack(
     }
     mark(LockMechanics.T_BIND)
     mark(LockMechanics.T_EASED)
-    mark(LockMechanics.T_SPOOL_BLOCK)
+    mark(waistBlockAt)
     mark(seizeAt)
   }
 

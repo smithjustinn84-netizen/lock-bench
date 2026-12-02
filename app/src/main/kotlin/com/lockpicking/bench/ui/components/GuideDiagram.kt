@@ -52,6 +52,7 @@ enum class GuideDiagram {
   Binding,
   Tension,
   Spool,
+  Mushroom,
   Serrated,
   Rake,
 }
@@ -77,6 +78,10 @@ private const val KEY_TIP_TAPER = 0.24f
 private const val KEY_TIP_MAX_TAPER = 0.65f
 private const val SPOOL_FLANGE_RATIO = 0.24f
 private const val SPOOL_WAIST_INSET = 0.24f
+private const val MUSHROOM_CAP_RATIO = 0.2f
+private const val MUSHROOM_HEAD_RATIO = 0.1f
+private const val MUSHROOM_REST_SHIFT = 0.35f
+private const val MUSHROOM_CREEP_LIFT = 0.35f
 private const val SERRATION_NICK = 0.22f
 private const val SERRATION_COUNT = 3
 private const val SERRATION_PITCH = 0.16f
@@ -92,7 +97,7 @@ private const val RAKE_LOOP_MS = 4000
 
 /**
  * Framed mechanical blueprint diagram rendered in Compose Canvas with the exact same visual
- * language as [PickPad]: bronze coil springs, brushed nickel drivers (standard, spool, serrated),
+ * language as [PickPad]: bronze coil springs, brushed nickel drivers (standard, spool, mushroom, serrated),
  * tapered brass key pins, and a dashed shear line that turns emerald when clear.
  */
 @Composable
@@ -108,7 +113,8 @@ fun GuideBlueprint(diagram: GuideDiagram, modifier: Modifier = Modifier) {
       GuideDiagram.Shear -> ShearBlueprint(Modifier.fillMaxSize())
       GuideDiagram.Binding -> BindingBlueprint(Modifier.fillMaxSize())
       GuideDiagram.Tension -> TensionBlueprint(Modifier.fillMaxSize())
-      GuideDiagram.Spool -> SpoolBlueprint(Modifier.fillMaxSize())
+      GuideDiagram.Spool -> SpoolBlueprint(DriverProfile.Spool, Modifier.fillMaxSize())
+      GuideDiagram.Mushroom -> SpoolBlueprint(DriverProfile.Mushroom, Modifier.fillMaxSize())
       GuideDiagram.Serrated -> SerratedBlueprint(Modifier.fillMaxSize())
       GuideDiagram.Rake -> RakeBlueprint(Modifier.fillMaxSize())
     }
@@ -564,9 +570,15 @@ private class TensionLabels(
   val set: TextLayoutResult,
 )
 
-/** 5. Animated spool driver pin: false set -> pick lift + plug counter-rotation -> set. */
+/**
+ * 5. Animated spool or mushroom driver pin: false set -> pick lift + plug counter-rotation -> set.
+ * A spool's plug is in as far as it goes at once; a mushroom's creeps in as the pin is lifted.
+ */
 @Composable
-private fun SpoolBlueprint(modifier: Modifier) {
+private fun SpoolBlueprint(profile: DriverProfile, modifier: Modifier) {
+  val creeps = profile == DriverProfile.Mushroom
+  val restShift = if (creeps) MUSHROOM_REST_SHIFT else 1f
+  val creepLift = if (creeps) MUSHROOM_CREEP_LIFT else 0f
   val phase = rememberLoopPhase(SPOOL_LOOP_MS, "spool")
   val measurer = rememberTextMeasurer()
   val falseSetText = stringResource(R.string.diagram_false_set)
@@ -591,15 +603,16 @@ private fun SpoolBlueprint(modifier: Modifier) {
   val isSet: Boolean
   when {
     phase < 0.28f -> {
-      liftProgress = 0f
-      plugShift = 1f
+      val t = smoothStep(phase / 0.28f)
+      liftProgress = creepLift * t
+      plugShift = restShift + (1f - restShift) * t
       isCounterRotating = false
       isSet = false
     }
 
     phase < 0.68f -> {
       val t = smoothStep((phase - 0.28f) / 0.40f)
-      liftProgress = t
+      liftProgress = creepLift + (1f - creepLift) * t
       plugShift = 1f - t
       isCounterRotating = true
       isSet = false
@@ -615,7 +628,7 @@ private fun SpoolBlueprint(modifier: Modifier) {
     else -> {
       val t = smoothStep((phase - 0.90f) / 0.10f)
       liftProgress = 1f - t
-      plugShift = 0.28f + 0.72f * t
+      plugShift = 0.28f + (restShift - 0.28f) * t
       isCounterRotating = false
       isSet = false
     }
@@ -662,7 +675,7 @@ private fun SpoolBlueprint(modifier: Modifier) {
       bottom = driverBottom,
       pinW = pinW,
       color = if (isSet) BenchColors.Set else BenchColors.Nickel,
-      profile = DriverProfile.Spool,
+      profile = profile,
     )
     drawBlueprintKeyPin(cx = cx + shiftPx, top = keyTop, bottom = keyBottom, pinW = pinW, color = BenchColors.Brass)
     drawBlueprintShearLine(startX = w * 0.04f, endX = w * 0.56f, y = shearY, cleared = isSet)
@@ -947,8 +960,8 @@ private fun DrawScope.drawBlueprintSpring(cx: Float, top: Float, bottom: Float, 
   )
 }
 
-/** The silhouette of a driver pin: plain, spool-waisted or serrated. */
-private enum class DriverProfile { Standard, Spool, Serrated }
+/** The silhouette of a driver pin: plain, spool-waisted, mushroom-capped or serrated. */
+private enum class DriverProfile { Standard, Spool, Mushroom, Serrated }
 
 // A pin is a box (left, top, bottom, width) plus how it looks; splitting that up reads worse.
 @Suppress("LongParameterList")
@@ -970,6 +983,21 @@ private fun DrawScope.drawBlueprintDriver(
     val waist = (height - 2f * flange).coerceAtLeast(1f)
     drawRect(BenchColors.Ink, Offset(left, top + flange), Size(inset, waist))
     drawRect(BenchColors.Ink, Offset(left + pinW - inset, top + flange), Size(inset, waist))
+  }
+  if (profile == DriverProfile.Mushroom) {
+    val inset = pinW * SPOOL_WAIST_INSET
+    val neck = bottom - height * MUSHROOM_CAP_RATIO
+    val head = top + height * MUSHROOM_HEAD_RATIO
+    val cut = Path()
+    fun wedge(edge: Float, inward: Float) {
+      cut.moveTo(edge, neck)
+      cut.lineTo(edge + inward, neck)
+      cut.lineTo(edge, head)
+      cut.close()
+    }
+    wedge(left, inset)
+    wedge(left + pinW, -inset)
+    drawPath(cut, BenchColors.Ink)
   }
   if (profile == DriverProfile.Serrated) {
     val nick = pinW * SERRATION_NICK

@@ -112,6 +112,7 @@ class LockRig(modelNode: ModelNode, glb: GlbInfo) {
         springRest = extras(springs[i].node).getDouble("rest_length").toFloat(),
         spool = driver.optBoolean("spool", false),
         serrated = driver.optBoolean("serrated", false),
+        mushroom = driver.optBoolean("mushroom", false),
       )
     },
     // The plug sits at the origin, so plug-local Z is world Z.

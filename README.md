@@ -1,6 +1,6 @@
 # Lock Bench
 
-An Android lockpicking bench: 3D cutaway pin-tumbler padlocks you pick with two thumbs. Hold tension on the plug with one, feel for the pins with the other and lift them to the shear line, and watch the mechanism move inside the housing. There are three locks on the bench, from four plain pins to five that all fight back.
+An Android lockpicking bench: 3D cutaway pin-tumbler padlocks you pick with two thumbs. Hold tension on the plug with one, feel for the pins with the other and lift them to the shear line, and watch the mechanism move inside the housing. There are four locks on the bench, from four plain pins to five that all fight back.
 
 Built with Jetpack Compose and [SceneView](https://github.com/SceneView/sceneview) (Filament).
 
@@ -19,7 +19,7 @@ New to locks? [A locksport primer](docs/LOCKSPORT.md) names the parts you are lo
 
 ## The locks
 
-Pick one from the **LOCK** row of the **BENCH** drawer. Each is its own model with its own pins, and keeps its own best times.
+Pick one from the row of locks in the **BENCH** drawer. Each is its own model with its own pins, and keeps its own best times.
 
 <p align="center">
   <img src="docs/screenshots/laminated.png" width="49%" alt="The laminated steel padlock, with four plain pin stacks showing in its cutaway" />
@@ -30,9 +30,10 @@ Pick one from the **LOCK** row of the **BENCH** drawer. Each is its own model wi
 | --- | --- | --- |
 | **LAMINATED** | 4, all standard | Riveted laminated steel plates and a short shackle. Nothing in it fights back: lift the binding pin, hear it set, move on. The one to learn on. |
 | **TRAINER** | 4: two standard, two spools | The anodized cutaway training block. |
+| **BRASS** | 4: two standard, two mushrooms | A solid brass block. Nothing in it drops: the plug creeps round as you lift, and kicks back. |
 | **ALLOY 5-PIN** | 5: three serrated, two spools | A solid block of red anodized aluminium with the stacks packed closer together. Every driver in it lies to you. |
 
-The cutaways are bench models, not replicas: the keyway is on the front face of all three, so the stacks stand upright in the window.
+The cutaways are bench models, not replicas: the keyway is on the front face of all four, so the stacks stand upright in the window.
 
 ## How to pick it
 
@@ -43,9 +44,10 @@ Hold the phone in landscape, in two hands, the way you would hold a lock and a p
 3. The pick only lifts the pin its tip is under. Between pins it is under a land, the plug's metal between two chambers, and lifting there just knocks on it.
 4. The pin that stops the plug binds. Set it and the plug creeps round, moving the bind to the next one. A binding pin drags more the harder you pull, and seizes if you pull too hard.
 5. Some drivers are spools: pins 2 and 3 on the trainer, 2 and 4 on the Alloy 5-Pin. Once the other pins are set the plug drops into a **false set**: it turns much further than a set is worth and hangs on a spool's waist. Keep the pick on that spool and ease the wrench until the plug turns back (counter-rotation) and the pin sets.
-6. Lift a pin too far past its set and it oversets and jams. Ease the wrench and it slips back without losing the others.
-7. A serrated driver has a ladder of fine grooves, and each one clicks on the shear line on its way up, like a set that is not one. Pull the wrench too hard and a groove catches and holds the pin there. Ease off to a light, steady pull and keep lifting through the clicks until the pin really sets and the bind moves on.
-8. Set every pin and the shackle releases. Tap the shackle to relock it, or open the **BENCH** drawer and tap **RESET**.
+6. Others are mushrooms: pins 2 and 4 on the Brass lock. A mushroom tapers, so the plug does not drop into it. It creeps further round as you lift, as if you were getting somewhere, and what it has gained it keeps. Then the cap at its foot reaches the shear line and has to turn the plug back, over a shorter stretch and against a lighter wrench than a spool's.
+7. Lift a pin too far past its set and it oversets and jams. Ease the wrench and it slips back without losing the others.
+8. A serrated driver has a ladder of fine grooves, and each one clicks on the shear line on its way up, like a set that is not one. Pull the wrench too hard and a groove catches and holds the pin there. Ease off to a light, steady pull and keep lifting through the clicks until the pin really sets and the bind moves on.
+9. Set every pin and the shackle releases. Tap the shackle to relock it, or open the **BENCH** drawer and tap **RESET**.
 
 ### Picking by feel
 
@@ -57,6 +59,7 @@ The lock is meant to be read through the vibration as much as the screen:
 | Lifting a pin that is free on its spring | Faint, even ticks that firm up as the spring compresses. |
 | Lifting the binding pin | A coarse scrape, and the pin drags behind your thumb. |
 | Pin sets | A crisp click, sharper the harder you are tensioning. |
+| Lifting a mushroom the plug is resting on | Faint ticks as the plug creeps further round, then quick firm ones as the cap turns it back. |
 | A serration reaches the shear line | The same click, a little softer. The pin is still the one binding. |
 | Pushing a serrated pin that has caught | Two dull knocks, like a spool that will not turn the plug back. |
 | Pushing a set pin, or any pin to the top of its chamber | Dead travel, then one hard knock. |
@@ -80,21 +83,22 @@ A rake is a wavy blade that goes under every pin at once. Hold a light wrench, s
 | --- | --- |
 | **Plain pins** | Each sets as a hump carries it up through the shear line. The Laminated lock opens in a few strokes. |
 | **Spools** | Knocked about by a passing hump, a spool never squares up to the plug, so it does not set. When the plain pins have gone the plug drops into a false set and the spool holds the blade down. A rake never sets a spool, however slowly you work it. |
+| **Mushrooms** | The same as a spool: knocked about, and never set. |
 | **Serrated drivers** | The first groove clicks on every pass and the pin falls back. Nothing sets. |
 | **Firm tension** | The peak that sets a pin throws it past the line and it jams until you ease off. Raking only works in the wrench's light band. |
 
-To get through a serrated pin, stop scrubbing: hold one hump nearly still under the pin and rock it gently up and down, the way you would work it with the hook. Rocking does nothing for a spool: for that, swap to the hook. The trainer always ends in a false set this way, and the Alloy 5-Pin gives the rake nothing but clicks.
+To get through a serrated pin, stop scrubbing: hold one hump nearly still under the pin and rock it gently up and down, the way you would work it with the hook. Rocking does nothing for a spool or a mushroom: for that, swap to the hook. The trainer always ends in a false set this way, and the Alloy 5-Pin gives the rake nothing but clicks.
 
 A tap on the pad does nothing while the rake is in: it is not aimed at a pin.
 
-The **WRENCH** zone shows the torque against the marks where a spool can pass, where it is stuck and where pins seize, and a needle for how far the plug has turned. The **PICK** pad shows each stack against the shear line, with the pick underneath.
+The **WRENCH** zone shows the torque against the marks where a spool or a mushroom can pass, where it is stuck and where pins seize, and a needle for how far the plug has turned. The **PICK** pad shows each stack against the shear line, with the pick underneath.
 
 ## Blind game
 
 **GAME** on the start screen opens a board of every lock at every tier, with its par, your best time and the most stars you have earned there. Tap an open one to start a blind round on it. The camera holds on the keyway from the lock's solid side, the pick pad shows only the keyway and the chamber mouths, and none of the sandbox's aids are there: no guide, hints, ghost, exploded view or stats. Each lock binds in a freshly shuffled order, so you can't learn the answer, only how to feel for it.
 
 <p align="center">
-  <img src="docs/screenshots/game_board.png" width="49%" alt="The game board: three locks with three tiers each, the next tier to play lit and the tiers still locked dimmed" />
+  <img src="docs/screenshots/game_board.png" width="49%" alt="The game board: four locks with three tiers each, the next tier to play lit and the tiers still locked dimmed" />
   <img src="docs/screenshots/blind.png" width="49%" alt="A blind Apprentice round on the trainer, seen from the solid side, with only the keyway and chamber mouths on the pick pad" />
 </p>
 
@@ -110,7 +114,7 @@ Each lock climbs on its own. **APPRENTICE** is always open, and two stars on a t
 | **JOURNEYMAN** | The wrench's zones, but no set count. Par 60 s. |
 | **MASTER** | A bare wrench slot, no set count, and pins that seize at a lighter pull. Par 75 s. |
 
-Those pars are the trainer's. The Laminated lock gets three quarters of them and the Alloy 5-Pin one and three quarters. The lock and tier are chosen on the board, and stay the same until you go back to it.
+Those pars are the trainer's. The Laminated lock gets three quarters of them, the Brass lock one and a quarter and the Alloy 5-Pin one and three quarters. The lock and tier are chosen on the board, and stay the same until you go back to it.
 
 The plug dial's needle stays on every tier, because a real picker feels the plug creep. Its per-set ticks go with the set count. Tap the shackle (or **NEXT LOCK**) to deal the next lock, or **DONE** to go back to the board. **GIVE UP**, or the back gesture, asks before it throws a round away. The sandbox is left exactly as it was: a game never touches its hints, ghost, exploded view or camera.
 
@@ -131,7 +135,7 @@ In the sandbox, the **BENCH** button in the top corner opens a drawer, so nothin
 | Control | What it does |
 | --- | --- |
 | **ISO / KEYWAY / SHEAR** | Camera presets. Tap the current one again to snap an orbited camera back. |
-| **LOCK** | Puts another padlock on the bench. |
+| **The locks** | Puts another padlock on the bench. |
 | **HINTS** | Names the binding pin and says what the lock is doing. Off leaves you with feel, the gauge and the motion. |
 | **GHOST** | Makes the housing translucent. |
 | **EXPLODED** / **EXPLODE** slider | Pulls the parts apart. |
@@ -162,7 +166,7 @@ app/src/main/kotlin/com/lockpicking/bench/
     theme/                colours, type and BenchTheme
 app/src/main/assets/
   models/                 laminated_padlock.glb, cutaway_padlock.glb (the trainer),
-                          alloy_5pin_padlock.glb
+                          brass_padlock.glb, alloy_5pin_padlock.glb
   environments/studio.hdr
 docs/
   LOCKSPORT.md            what the parts are and why picking works
@@ -208,7 +212,7 @@ ktlint rules live in the root `build.gradle.kts` (mirrored in `.editorconfig` fo
 
 ### Regenerating the assets
 
-The models and the lighting are generated from scripts, so you can change them in code. This builds every lock; name one after `--` (`laminated`, `trainer` or `alloy5`) to build just that one:
+The models and the lighting are generated from scripts, so you can change them in code. This builds every lock; name one after `--` (`laminated`, `trainer`, `brass` or `alloy5`) to build just that one:
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py

@@ -16,6 +16,10 @@ import kotlin.math.min
  * - Getting a spool out of a false set means pushing its lower flange up through the shear
  *   line, which has to turn the plug back: counter-rotation. The pick can only do that against
  *   a light torque ([T_EASED]); from there to [T_SPOOL_BLOCK] it gets part of the way.
+ * - A mushroom driver tapers from a narrow neck, just above a thin cap at its foot, out to full
+ *   width. The plug rests somewhere on the taper and creeps further in as the pin is lifted, then
+ *   is turned back sharply by the cap, which stops the pick at a lighter torque than a spool does
+ *   ([T_MUSHROOM_BLOCK]).
  * - A serrated driver has a ladder of grooves below its foot. Each one clicks as it reaches
  *   the shear line, like a set that is not one, and above [T_SERRATION] it catches there until
  *   the wrench is eased.
@@ -27,7 +31,7 @@ import kotlin.math.min
  * A hook holds one pin at a time, and [press] lets go of every other pin unless told not to.
  * A rake holds several: it presses with `alone = false`, which also changes what a push can do
  * (see [press]), and it [reach]es with a wedge's speed and a sliding blade's lack of authority.
- * It never sets a spool: that takes the hook.
+ * It never sets a spool or a mushroom: that takes the hook.
  *
  * Pins are indexed 0-based here; [PinSpec.number] is the 1-based name used in the model.
  */
@@ -127,7 +131,7 @@ class LockMechanics(
   private val setThisPush = BooleanArray(pins.size)
 
   /**
-   * Spools a rake is knocking about. A spool only squares up to the plug under the steady push
+   * Spools and mushrooms a rake is knocking about. A spool only squares up to the plug under the steady push
    * of a hook: on a rake's blade, sliding or not, it rattles in its chamber, and all the plug
    * finds of it is its waist. So it neither stops the plug nor sets, and stays that way until
    * it has come to rest. A rake never sets a spool.
@@ -153,6 +157,10 @@ class LockMechanics(
     private set
   private var inFalseSet = false
   private var counterStep = COUNTER_ROTATION_STEPS
+  private var creepStep = 0
+
+  /** The waist of each driver that has one. */
+  private val waists = pins.map { Waist.of(it) }
 
   val setCount: Int get() = pinStates.count { it == PinState.Set }
 
@@ -254,14 +262,14 @@ class LockMechanics(
   private fun turningPlugBack(pin: Int): Boolean {
     if (!plugRestsOnWaist(pin)) return false
     val foot = shoulderFoot(pin)
-    return driverLifts[pin] >= foot - SNAP && driverLifts[pin] < foot + SPOOL_SHOULDER
+    return driverLifts[pin] >= foot - SNAP && driverLifts[pin] < pins[pin].liftToShear - (waists[pin]?.foot ?: 0f)
   }
 
   private fun plugRestsOnWaist(pin: Int): Boolean =
-    pins[pin].spool && pinStates[pin] == PinState.Resting && engaged && falseSetDepth > 0f
+    pins[pin].waisted && pinStates[pin] == PinState.Resting && engaged && falseSetDepth > 0f
 
-  /** The lift at which the shear line meets the bottom of a spool's lower shoulder. */
-  private fun shoulderFoot(pin: Int): Float = pins[pin].liftToShear - SPOOL_FLANGE - SPOOL_SHOULDER
+  /** The lift at which the shear line meets the bottom of a waist's lower shoulder. */
+  private fun shoulderFoot(pin: Int): Float = waists[pin]?.let { pins[pin].liftToShear - it.foot - it.lower } ?: Float.NaN
 
   /**
    * The highest the pick can push [pin] as things stand. With [rake], under a light wrench the
@@ -297,13 +305,13 @@ class LockMechanics(
     return catch
   }
 
-  /** How far a spool's lower shoulder lets the pick force the plug back, or null if it does not stop it. */
+  /** How far a waist's lower shoulder lets the pick force the plug back, or null if it does not stop it. */
   private fun spoolStop(pin: Int): Float? {
-    if (!pins[pin].spool) return null
-    // The lowest clearance the pick may force the plug back to on this spool's lower shoulder.
-    val allowed = min(falseSetDepth, spoolGate())
+    val waist = waists[pin] ?: return null
+    // The lowest clearance the pick may force the plug back to on this waist's lower shoulder.
+    val allowed = min(falseSetDepth, waist.gate(torque))
     if (allowed <= 0f) return null
-    val stop = pins[pin].liftToShear - SPOOL_FLANGE - allowed * SPOOL_SHOULDER
+    val stop = pins[pin].liftToShear - waist.foot - allowed * waist.lower
     if (driverLifts[pin] > stop + SNAP) return null
     limitKind = Limit.Spool
     return max(stop, 0f)
@@ -323,7 +331,7 @@ class LockMechanics(
    * [alone] is a hook: it is under this pin and no other, so every other pin is let go.
    *
    * With [alone] false this is one of several pins riding a rake, and three things differ:
-   * - A spool does not set at all: it is only knocked about (see [rattling]), and once the plug
+   * - A spool or a mushroom does not set at all: it is only knocked about (see [rattling]), and once the plug
    *   is in a false set its shoulder stops the blade. That takes a hook.
    * - A serrated driver sets only by being carried up through the shear line while it is the
    *   one binding, which is what takes it over its grooves. One that is already above the line
@@ -338,7 +346,7 @@ class LockMechanics(
     if (opened || pin !in pins.indices) return
     take(pin, alone)
     val rake = !alone
-    if (pins[pin].spool && pinStates[pin] == PinState.Resting) {
+    if (pins[pin].waisted && pinStates[pin] == PinState.Resting) {
       if (rake != rattling[pin]) {
         rattling[pin] = rake
         refreshPlug(pin)
@@ -405,7 +413,7 @@ class LockMechanics(
     val wasBinding = bindingPin == pin
     val before = keyLifts[pin]
 
-    val security = pins[pin].spool || pins[pin].serrated
+    val security = pins[pin].waisted || pins[pin].serrated
     val waitsToDrop = rake && security && wasBinding
     if (waitsToDrop && before >= shear) {
       // Already up past the line when the plug came to rest on it: nothing to set until it has dropped back.
@@ -433,11 +441,11 @@ class LockMechanics(
 
   /**
    * Whether [pin] arriving at the shear line as the binder is a set. For a hook, [alone], always.
-   * A rake never sets a spool, wherever the plug finds it, and its serrated pin has to have been
+   * A rake never sets a waisted driver, wherever the plug finds it, and its serrated pin has to have been
    * the binder on the way up: the plug turning on to it as it arrives is not a set.
    */
   private fun mayCount(pin: Int, alone: Boolean, wasBinding: Boolean): Boolean =
-    alone || (!pins[pin].spool && (!pins[pin].serrated || wasBinding))
+    alone || (!pins[pin].waisted && (!pins[pin].serrated || wasBinding))
 
   /** [pin] reaches the shear line on the binding edge and sets; with the last one the lock opens. */
   private fun setPin(pin: Int, target: Float, shear: Float) {
@@ -600,6 +608,7 @@ class LockMechanics(
     falseSetDepth = 0f
     inFalseSet = false
     counterStep = COUNTER_ROTATION_STEPS
+    creepStep = 0
     blocked.fill(false)
   }
 
@@ -613,6 +622,7 @@ class LockMechanics(
     // Rounding in a driver resting on its stop must not creep the plug.
     if (abs(depth - old) < SNAP) return
     falseSetDepth = depth
+    noteCreep(depth, pusher)
     if (depth > old) {
       counterStep = counterStepAt(depth)
       if (!inFalseSet && depth >= FALSE_SET_ON) {
@@ -629,6 +639,15 @@ class LockMechanics(
       }
       if (depth <= FALSE_SET_OFF) inFalseSet = false
     }
+  }
+
+  /** Says how far the plug has crept into the mushroom [pusher] as it was lifted. */
+  private fun noteCreep(depth: Float, pusher: Int) {
+    val step = (depth * CREEP_STEPS + SNAP).toInt()
+    if (pusher >= 0 && pins[pusher].mushroom && !rattling[pusher]) {
+      for (notch in creepStep + 1..step) onEvent(LockEvent.PlugCreep(pusher, notch))
+    }
+    creepStep = step
   }
 
   /** How far the pins now let the plug turn: 0 when it cannot, 1 into the deepest false set. */
@@ -649,15 +668,16 @@ class LockMechanics(
 
   /**
    * How far the plug can turn past pin [i]: 0 when a full-width part of its stack is at the
-   * shear line, 1 when a spool's waist is, and in between on the shoulders either side.
+   * shear line, 1 when its waist is, and in between on the shoulders either side.
    */
   private fun clearance(i: Int): Float {
-    if (!pins[i].spool || pinStates[i] != PinState.Resting) return 0f
+    val waist = waists[i]
+    if (waist == null || pinStates[i] != PinState.Resting) return 0f
     if (rattling[i]) return 1f
     // The height up the driver that the shear line crosses.
     val at = pins[i].liftToShear - driverLifts[i]
-    val lower = (at - SPOOL_FLANGE) / SPOOL_SHOULDER
-    val upper = (driverLength - SPOOL_FLANGE - at) / SPOOL_SHOULDER
+    val lower = (at - waist.foot) / waist.lower
+    val upper = (driverLength - waist.head - at) / waist.upper
     return min(lower, upper).coerceIn(0f, 1f)
   }
 
@@ -681,9 +701,6 @@ class LockMechanics(
     }
   }
 
-  /** The lowest clearance the pick can force a spool's shoulder to at this torque. */
-  private fun spoolGate(): Float = ((torque - T_EASED) / (T_SPOOL_BLOCK - T_EASED)).coerceIn(0f, 1f)
-
   /** Where the torque sits between just binding (0) and seized (1). */
   private fun load(): Float = if (engaged) ((torque - T_BIND) / (seizeAt - T_BIND)).coerceIn(0f, 1f) else 0f
 
@@ -692,11 +709,12 @@ class LockMechanics(
    * spool in a false set — hung by its upper flange on the edge of the turned plug.
    */
   private fun driverFloor(i: Int): Float {
+    val waist = waists[i]
     val ledge = when {
       pinStates[i] == PinState.Set -> pins[i].liftToShear
 
-      pins[i].spool && falseSetDepth > 0f && pinStates[i] == PinState.Resting ->
-        pins[i].liftToShear - (driverLength - SPOOL_FLANGE - falseSetDepth * SPOOL_SHOULDER)
+      waist != null && falseSetDepth > 0f && pinStates[i] == PinState.Resting ->
+        pins[i].liftToShear - (driverLength - waist.head - falseSetDepth * waist.upper)
 
       else -> 0f
     }
@@ -705,6 +723,23 @@ class LockMechanics(
 
   private enum class Limit { Travel, Seized, Spool, Serration }
 
+  /**
+   * The shape of a driver the plug can turn into: full width for [foot] at the bottom and [head]
+   * at the top, with a shoulder [lower] and [upper] high between each and the narrowest part.
+   * At or above [blockAt] the pick cannot turn the plug back over the lower one.
+   */
+  private class Waist(val foot: Float, val lower: Float, val head: Float, val upper: Float, val blockAt: Float) {
+    /** The lowest clearance the pick can force the lower shoulder to at [torque]. */
+    fun gate(torque: Float): Float = ((torque - T_EASED) / (blockAt - T_EASED)).coerceIn(0f, 1f)
+
+    companion object {
+      private val Spool = Waist(SPOOL_FLANGE, SPOOL_SHOULDER, SPOOL_FLANGE, SPOOL_SHOULDER, T_SPOOL_BLOCK)
+      private val Mushroom = Waist(MUSHROOM_CAP, MUSHROOM_SHOULDER, MUSHROOM_HEAD, MUSHROOM_TAPER, T_MUSHROOM_BLOCK)
+
+      fun of(pin: PinSpec): Waist? = if (pin.spool) Spool else if (pin.mushroom) Mushroom else null
+    }
+  }
+
   companion object {
     /** Pins 3, 1, 4, 2 — an arbitrary but fixed tolerance stack-up. */
     val DEFAULT_BINDING_ORDER = listOf(2, 0, 3, 1)
@@ -712,6 +747,9 @@ class LockMechanics(
     /** The order a lock of [pinCount] stacks binds in on the open bench: [DEFAULT_BINDING_ORDER], then any further pins from the back. */
     fun defaultBindingOrder(pinCount: Int): List<Int> =
       DEFAULT_BINDING_ORDER.filter { it < pinCount } + (pinCount - 1 downTo DEFAULT_BINDING_ORDER.size)
+
+    /** The torque at which the first of [pins]' waisted drivers can no longer turn the plug back: a spool's, if it has none. */
+    fun waistBlockAt(pins: List<PinSpec>): Float = pins.mapNotNull { Waist.of(it)?.blockAt }.minOrNull() ?: T_SPOOL_BLOCK
 
     const val DEFAULT_DRIVER_LENGTH = 0.060f
 
@@ -726,6 +764,9 @@ class LockMechanics(
 
     /** At or above this the pick cannot turn the plug back at all. */
     const val T_SPOOL_BLOCK = 0.40f
+
+    /** The same for a mushroom's cap, which gives less of a lever than a spool's shoulder. */
+    const val T_MUSHROOM_BLOCK = 0.32f
 
     /** Above this a serration that has reached the shear line holds there; at or below it, the pick pushes it through. */
     const val T_SERRATION = 0.45f
@@ -749,6 +790,17 @@ class LockMechanics(
 
     /** Height of the chamfer between a spool's flange and its waist. */
     const val SPOOL_SHOULDER = 0.0035f
+
+    /** Height of a mushroom's full-width cap, and of the sharp shoulder from it in to the neck. */
+    const val MUSHROOM_CAP = 0.012f
+    const val MUSHROOM_SHOULDER = 0.0025f
+
+    /** Height of the full-width head at the top of a mushroom, and of the taper from it down to the neck. */
+    const val MUSHROOM_HEAD = 0.006f
+    const val MUSHROOM_TAPER = 0.036f
+
+    /** Ticks reported as the plug creeps all the way up a mushroom's taper. */
+    const val CREEP_STEPS = 6
 
     /** How many grooves a serrated driver has below the set, and how far apart they are. */
     const val SERRATIONS = 3

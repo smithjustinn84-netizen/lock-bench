@@ -1,7 +1,11 @@
 package com.lockpicking.bench.ui.bench
 
+import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.TorqueBand
 import com.lockpicking.bench.testing.alloy5Geometry
+import com.lockpicking.bench.testing.brassGeometry
+import com.lockpicking.bench.testing.trainerGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,6 +33,14 @@ class BenchStatusTest {
     val state = BenchUiState(geometry = alloy5Geometry, band = TorqueBand.Firm)
     assertEquals(BenchStatus.Caught(pinNumber = 1), state.copy(blockedPin = 0).status())
     assertEquals(BenchStatus.EaseOff(pinNumber = 2), state.copy(blockedPin = 1).status())
+  }
+
+  @Test
+  fun `the wrench marks where the lock's own waisted pins are stuck`() {
+    assertEquals(LockMechanics.T_SPOOL_BLOCK, BenchUiState(geometry = trainerGeometry).display().waistBlockAt, 0f)
+    assertEquals(LockMechanics.T_MUSHROOM_BLOCK, BenchUiState(geometry = brassGeometry).display().waistBlockAt, 0f)
+    val game = GameUiState(tier = GameTier.Apprentice, lockNumber = 1, bestMillis = null)
+    assertEquals(LockMechanics.T_MUSHROOM_BLOCK, BenchUiState(geometry = brassGeometry, game = game).display().waistBlockAt, 0f)
   }
 
   @Test

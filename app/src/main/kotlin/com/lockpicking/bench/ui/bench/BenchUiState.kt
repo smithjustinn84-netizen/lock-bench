@@ -97,6 +97,8 @@ data class GameUiState(
 data class BenchDisplay(
   val showWrenchZones: Boolean = true,
   val seizeAt: Float = LockMechanics.T_HEAVY,
+  /** Where the first of the lock's spools or mushrooms is stuck fast. */
+  val waistBlockAt: Float = LockMechanics.T_SPOOL_BLOCK,
   val showSetCount: Boolean = true,
   /** The pick pad shows only the keyway and the chamber mouths. */
   val blind: Boolean = false,
@@ -105,10 +107,12 @@ data class BenchDisplay(
 )
 
 fun BenchUiState.display(): BenchDisplay {
-  val tier = game?.tier ?: return BenchDisplay(bindingPin = if (hints) bindingPin else -1)
+  val waistBlockAt = LockMechanics.waistBlockAt(geometry?.pinSpecs.orEmpty())
+  val tier = game?.tier ?: return BenchDisplay(waistBlockAt = waistBlockAt, bindingPin = if (hints) bindingPin else -1)
   return BenchDisplay(
     showWrenchZones = tier.showWrenchZones,
     seizeAt = tier.seizeAt,
+    waistBlockAt = waistBlockAt,
     showSetCount = tier.showSetCount,
     blind = blind,
   )
@@ -123,7 +127,7 @@ sealed interface BenchStatus {
   /** So much torque that the binding pin will not lift. */
   data object Seized : BenchStatus
 
-  /** The pick is on a spool that cannot turn the plug back until the wrench is eased. */
+  /** The pick is on a spool or a mushroom that cannot turn the plug back until the wrench is eased. */
   data class EaseOff(val pinNumber: Int) : BenchStatus
 
   /** The pick is on a serrated driver whose groove has caught: it clicked, but it is not set. */

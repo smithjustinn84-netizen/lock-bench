@@ -40,6 +40,7 @@ private val GuideSections = listOf(
   GuideEntry(R.string.guide_binding_title, R.string.guide_binding_body, GuideDiagram.Binding),
   GuideEntry(R.string.guide_tension_title, R.string.guide_tension_body, GuideDiagram.Tension),
   GuideEntry(R.string.guide_spool_title, R.string.guide_spool_body, GuideDiagram.Spool),
+  GuideEntry(R.string.guide_mushroom_title, R.string.guide_mushroom_body, GuideDiagram.Mushroom),
   GuideEntry(R.string.guide_serrated_title, R.string.guide_serrated_body, GuideDiagram.Serrated),
   GuideEntry(R.string.guide_rake_title, R.string.guide_rake_body, GuideDiagram.Rake),
 )

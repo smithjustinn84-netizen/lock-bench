@@ -8,6 +8,8 @@ package com.lockpicking.bench.domain.lock
  * @property springRest the spring's uncompressed length, used to scale it as the driver rises.
  * @property spool the driver has a narrow waist: the plug can turn into it, a false set.
  * @property serrated the driver has a ladder of fine grooves that catch on the shear line.
+ * @property mushroom the driver has a wide cap at its foot and tapers out from a narrow neck above
+ *   it: the plug creeps further into it as it is lifted.
  */
 data class PinSpec(
   val number: Int,
@@ -15,8 +17,12 @@ data class PinSpec(
   val springRest: Float,
   val spool: Boolean = false,
   val serrated: Boolean = false,
+  val mushroom: Boolean = false,
 ) {
   init {
-    require(!(spool && serrated)) { "a driver is a spool or serrated, not both" }
+    require(listOf(spool, serrated, mushroom).count { it } <= 1) { "a driver is a spool, serrated or a mushroom, never two" }
   }
+
+  /** The driver narrows somewhere between its ends, so the plug can turn into it. */
+  val waisted: Boolean get() = spool || mushroom
 }

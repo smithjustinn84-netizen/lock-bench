@@ -13,7 +13,10 @@ sealed interface LockEvent {
   /** The pick drove [pin]'s flange up and the plug back. [step] counts up to the last tick. */
   data class CounterRotation(val pin: Int, val step: Int) : LockEvent
 
-  /** The pick is pushing a spool's flange against more torque than it can turn back. */
+  /** The plug turned a little further into mushroom [pin]'s taper as it was lifted. [step] counts up. */
+  data class PlugCreep(val pin: Int, val step: Int) : LockEvent
+
+  /** The pick is pushing a spool's flange, or a mushroom's cap, against more torque than it can turn back. */
   data class SpoolBlocked(val pin: Int) : LockEvent
 
   /**

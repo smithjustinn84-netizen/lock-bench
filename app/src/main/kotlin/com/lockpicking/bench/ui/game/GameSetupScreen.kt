@@ -105,7 +105,7 @@ fun GameSetupScreen(
         }
         Row(Modifier.width(BackWidth)) { BenchButton(stringResource(R.string.control_back), onClick = onBack) }
       }
-      Row(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         LockModel.entries.forEach { lock ->
           LockColumn(lock, board, onPlay, Modifier.weight(1f))
         }
@@ -123,15 +123,15 @@ private fun LockColumn(
   modifier: Modifier = Modifier,
 ) {
   Panel(modifier.arrive()) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Image(
           painterResource(lock.thumbnail),
           contentDescription = null,
           contentScale = ContentScale.Fit,
-          modifier = Modifier.size(40.dp),
+          modifier = Modifier.size(36.dp),
         )
-        Text(stringResource(lock.label), style = BenchType.Headline, color = BenchColors.Brass)
+        Text(stringResource(lock.label), style = BenchType.Headline, color = BenchColors.Brass, maxLines = 1)
       }
       if (board != null) {
         // Where the climb is: the highest open tier that has not earned every star yet, so the
@@ -172,42 +172,52 @@ private fun TierRow(lock: LockModel, tier: GameTier, record: GameRecord, open: B
       .border(1.dp, if (next) BenchBrushes.BrassEdge else BenchBrushes.PanelEdge, BenchShapes.Control)
       .then(if (open) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
       .semantics { contentDescription = description }
-      .padding(horizontal = 10.dp, vertical = 6.dp),
+      .padding(horizontal = 8.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Image(painterResource(tier.crest), contentDescription = null, modifier = Modifier.size(22.dp))
+    Image(painterResource(tier.crest), contentDescription = null, modifier = Modifier.size(20.dp))
     Column(Modifier.weight(1f)) {
-      Text(tierName, style = BenchType.Button, color = BenchColors.Text)
-      Text(stringResource(R.string.setup_par, tier.parSecondsOn(lock)), style = BenchType.Small, color = BenchColors.Dim)
-    }
-    if (!open && below != null) {
-      Text(
-        stringResource(R.string.setup_locked, Progression.UNLOCK_STARS, stringResource(below.label)),
-        style = BenchType.Small,
-        color = BenchColors.Dim,
-      )
-    } else {
-      Kept(record)
+      Row {
+        Text(tierName, Modifier.weight(1f), style = BenchType.Button, color = BenchColors.Text, maxLines = 1)
+        if (open) Stars(record.stars)
+      }
+      Row {
+        Text(
+          stringResource(R.string.setup_par, tier.parSecondsOn(lock)),
+          Modifier.weight(1f),
+          style = BenchType.Small,
+          color = BenchColors.Dim,
+          maxLines = 1,
+        )
+        if (open) {
+          Text(
+            record.hookMillis?.let { formatGameTime(it) } ?: stringResource(R.string.setup_no_time),
+            style = BenchType.Small,
+            color = if (record.hookMillis != null) BenchColors.Text else BenchColors.Dim,
+          )
+        }
+      }
+      if (!open && below != null) {
+        Text(
+          stringResource(R.string.setup_locked, Progression.UNLOCK_STARS, stringResource(below.label)),
+          style = BenchType.Small,
+          color = BenchColors.Dim,
+        )
+      } else {
+        record.rakeMillis?.let {
+          Text(stringResource(R.string.setup_raked, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
+        }
+      }
     }
   }
 }
 
-/** The stars and best times kept for one tier of one lock. */
+/** The most stars a round on this tier has earned, out of [MAX_STARS]. */
 @Composable
-private fun Kept(record: GameRecord) {
-  Column(horizontalAlignment = Alignment.End) {
-    Row {
-      Text("★".repeat(record.stars), style = BenchType.Button, color = BenchColors.Brass)
-      Text("☆".repeat(MAX_STARS - record.stars), style = BenchType.Button, color = BenchColors.Dim)
-    }
-    Text(
-      record.hookMillis?.let { formatGameTime(it) } ?: stringResource(R.string.setup_no_time),
-      style = BenchType.Small,
-      color = if (record.hookMillis != null) BenchColors.Text else BenchColors.Dim,
-    )
-    record.rakeMillis?.let {
-      Text(stringResource(R.string.setup_raked, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
-    }
+private fun Stars(earned: Int) {
+  Row {
+    Text("★".repeat(earned), style = BenchType.Button, color = BenchColors.Brass)
+    Text("☆".repeat(MAX_STARS - earned), style = BenchType.Button, color = BenchColors.Dim)
   }
 }

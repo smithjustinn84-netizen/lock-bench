@@ -47,7 +47,7 @@ class FeedbackTest {
   fun `every event has a sound and strength in range`() {
     val events = listOf(
       LockEvent.PinSet(0, 1), LockEvent.PinOverset(0), LockEvent.OversetReleased(0), LockEvent.FalseSet(0),
-      LockEvent.CounterRotation(0, 1), LockEvent.SpoolBlocked(0), LockEvent.Seized(0), LockEvent.Grit(0),
+      LockEvent.CounterRotation(0, 1), LockEvent.PlugCreep(0, 1), LockEvent.SpoolBlocked(0), LockEvent.Seized(0), LockEvent.Grit(0),
       LockEvent.Dropped, LockEvent.Opened, LockEvent.Relocked,
     )
     for (event in events) {

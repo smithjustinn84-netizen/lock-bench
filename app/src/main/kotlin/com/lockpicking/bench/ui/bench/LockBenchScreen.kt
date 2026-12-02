@@ -390,6 +390,7 @@ fun BenchFrame(
           plugDegrees = plugDegrees,
           showZones = display.showWrenchZones,
           seizeAt = display.seizeAt,
+          waistBlockAt = display.waistBlockAt,
           showSetTicks = display.showSetCount,
           modifier = zone
             .align(if (wrenchOnLeft) Alignment.BottomStart else Alignment.BottomEnd)

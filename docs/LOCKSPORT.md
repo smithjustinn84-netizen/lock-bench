@@ -79,6 +79,7 @@ Plain drivers are flat cylinders. Most locks sold today also have **security pin
 | --- | --- | --- |
 | **Standard** | A plain cylinder. Lift it, it sets. | The Laminated lock has only these. |
 | **Spool** | Thin in the middle, like a cotton reel. When it is lifted, its thin waist can sit on the shear line and let the plug turn much further than a real set. That is a **false set**. To beat it, keep lifting the spool and ease off the wrench until the plug turns back a little, called **counter-rotation**, and the spool sets. | Pins 2 and 3 on the trainer, pins 2 and 4 on the Alloy 5-Pin. The plug jumps round and hangs. |
+| **Mushroom** | A cousin of the spool, with a wide cap at the foot and a stem that tapers. The plug turns gradually into the taper, then the cap has to push it back. Ease off and keep lifting, as for a spool, but with a lighter touch. | Pins 2 and 4 on the Brass lock. The plug creeps as you lift instead of jumping. |
 | **Serrated** | Ringed with fine grooves. Each groove clicks as it passes the shear line, so it feels like a set when it isn't. With heavy tension a groove catches and holds the pin. Keep tension light and keep lifting through the clicks. | Pins 1, 3 and 5 on the Alloy 5-Pin. |
 
 ## Raking
@@ -93,9 +94,10 @@ Security pins are made to stop it:
 | --- | --- |
 | **Standard** | Sets as a hump passes under it. |
 | **Spool** | Gets knocked about without ever squaring up to the plug, so it does not set. Once the other pins have gone the plug drops into a false set, and from there the spool has to be eased up over its shoulder while the plug turns back. A rake's blade cannot do that, sliding or still: a spool never sets to a rake. |
+| **Mushroom** | The same as a spool: knocked about, and never set. |
 | **Serrated** | Clicks on its first groove every pass and falls back. Each groove has to be pushed through steadily. |
 
-So raking gets you as far as the security pins and no further. A serrated pin you can still get with the rake: slow down until the blade is almost still and **rock** one hump up and down under it, which is single-pin picking with the wrong tool. A spool you cannot: swap to the hook. In the app the **HOOK | RAKE** switch is on the pick pad, and swapping keeps your tension and your sets.
+So raking gets you as far as the security pins and no further. A serrated pin you can still get with the rake: slow down until the blade is almost still and **rock** one hump up and down under it, which is single-pin picking with the wrong tool. A spool or a mushroom you cannot: swap to the hook. In the app the **HOOK | RAKE** switch is on the pick pad, and swapping keeps your tension and your sets.
 
 ## The locks on the bench
 
@@ -103,6 +105,7 @@ They are bench models, made in the style of real locks, not copies of them.
 
 - **LAMINATED**: four standard pins. Start here.
 - **TRAINER**: four pins, two of them spools. Where you learn false sets.
+- **BRASS**: four pins, two of them mushrooms. False sets that come on slowly.
 - **ALLOY 5-PIN**: five pins, three serrated and two spools, packed closer together. The hard one.
 
 ## Glossary
@@ -112,11 +115,12 @@ They are bench models, made in the style of real locks, not copies of them.
 | **Binding pin** | The pin holding the plug right now. The only one worth lifting. |
 | **Binding order** | The order the pins bind in, set by how the lock was made. |
 | **Chamber** | A hole that holds one pin stack. |
-| **Counter-rotation** | The plug turning back a little while a spool sets. |
+| **Counter-rotation** | The plug turning back a little while a spool or a mushroom sets. |
 | **Driver pin** | The top pin of a stack, which blocks the shear line. |
-| **False set** | The plug turning far on a spool's waist. Feels like progress; is not open. |
+| **False set** | The plug turning far on a spool's or a mushroom's waist. Feels like progress; is not open. |
 | **Key pin** | The bottom pin of a stack, which the key or pick lifts. |
 | **Land** | The solid metal between two chambers. |
+| **Mushroom pin** | A driver with a wide cap and a tapering stem, which causes a false set that comes on slowly. |
 | **Overset** | A pin pushed too far, so its key pin blocks the shear line. |
 | **Pin stack** | A key pin, a driver and a spring in one chamber. |
 | **Plug** | The part of the lock that turns. |

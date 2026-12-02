@@ -86,6 +86,9 @@ fun cueFor(event: LockEvent, torque: Float): FeedbackCue {
       FeedbackCue(Haptic.Tick, LockSound.CounterTick, strength = if (last) 0.8f else 0.5f)
     }
 
+    // The plug giving a little more as a mushroom rises: like counter-rotation, but fainter, and the other way.
+    is LockEvent.PlugCreep -> FeedbackCue(Haptic.Tick, LockSound.CounterTick, strength = 0.2f + 0.2f * load)
+
     is LockEvent.SpoolBlocked -> FeedbackCue(Haptic.Refuse, LockSound.Blocked, strength = 0.5f + 0.5f * load)
 
     // A serration is meant to be mistaken for a set: the same click, a little short of it.

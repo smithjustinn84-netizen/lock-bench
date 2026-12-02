@@ -246,6 +246,7 @@ private class PadInk(density: Density, val geometry: LockGeometry, val keyway: K
   val keyPaths = Array(pinCount) { Path() }
   val springPaths = Array(pinCount) { Path() }
   val rakePath = Path()
+  val cutPath = Path()
   val springStroke: Stroke
   val rakeStroke: Stroke
   val ringStroke: Stroke
@@ -496,7 +497,7 @@ private fun DrawScope.drawMarker(cx: Float, state: PinState, isBinding: Boolean,
 
 /**
  * What is cut out of a security driver drawn between [bottom] and [top]: the waist of a spool,
- * everything between its two flanges, or the grooves of a serrated pin, nicked out of both
+ * everything between its two flanges, the taper of a mushroom above its cap, or the grooves of a serrated pin, nicked out of both
  * ends, of which the lower ladder is the one that catches.
  */
 private fun DrawScope.drawDriverCuts(spec: PinSpec, left: Float, bottom: Float, top: Float, ink: PadInk) {
@@ -508,6 +509,23 @@ private fun DrawScope.drawDriverCuts(spec: PinSpec, left: Float, bottom: Float, 
     val waist = bottom - top - 2f * flange
     drawRect(BenchColors.Ink, Offset(left, top + flange), Size(inset, waist))
     drawRect(BenchColors.Ink, Offset(left + pinWidth - inset, top + flange), Size(inset, waist))
+  }
+  if (spec.mushroom) {
+    val inset = pinWidth * SPOOL_WAIST_INSET
+    val neckLow = bottom - LockMechanics.MUSHROOM_CAP * scale.unit
+    val neckHigh = neckLow - LockMechanics.MUSHROOM_SHOULDER * scale.unit
+    val head = top + LockMechanics.MUSHROOM_HEAD * scale.unit
+    val cut = ink.cutPath.apply { rewind() }
+    fun wedge(edge: Float, inward: Float) {
+      cut.moveTo(edge, neckLow)
+      cut.lineTo(edge + inward, neckLow)
+      cut.lineTo(edge + inward, neckHigh)
+      cut.lineTo(edge, head)
+      cut.close()
+    }
+    wedge(left, inset)
+    wedge(left + pinWidth, -inset)
+    drawPath(cut, BenchColors.Ink)
   }
   if (!spec.serrated) return
   val nick = pinWidth * SERRATION_NICK

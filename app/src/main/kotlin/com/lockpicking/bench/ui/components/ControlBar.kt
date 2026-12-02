@@ -26,6 +26,9 @@ import com.lockpicking.bench.ui.bench.CameraPreset
 import com.lockpicking.bench.ui.theme.BenchColors
 import com.lockpicking.bench.ui.theme.BenchType
 
+/** Small enough for four locks and their names in one row of the drawer. */
+private val LockThumbSize = 20.dp
+
 /**
  * The sandbox's drawer: explode slider, the bench toggles, the camera presets, which hand does
  * what, which lock is on the bench, and the way back to the start screen.
@@ -67,9 +70,14 @@ fun ControlBar(
       }
       Box(Modifier.fillMaxWidth().padding(vertical = 1.dp).height(1.dp).background(BenchColors.Hairline.copy(alpha = 0.75f)))
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.control_lock), style = BenchType.Label, color = BenchColors.Dim, modifier = Modifier.width(58.dp))
+        // No label: four names need the whole row, and the pictures say what they are.
         LockModel.entries.forEach { option ->
-          BenchButton(stringResource(option.label), selected = option == lock, thumbnail = option.thumbnail) { onLock(option) }
+          BenchButton(
+            stringResource(option.label),
+            selected = option == lock,
+            thumbnail = option.thumbnail,
+            thumbnailSize = LockThumbSize,
+          ) { onLock(option) }
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

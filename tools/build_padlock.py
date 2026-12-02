@@ -4,6 +4,7 @@ Generates the Lock Bench padlocks: one cutaway .glb per lock, with procedural PB
     laminated      laminated_padlock.glb      riveted laminated steel: 4 standard pins,
                                               nothing to trip on
     trainer        cutaway_padlock.glb        anodized training block: 4 pins, two spools
+    brass          brass_padlock.glb          solid brass: 4 pins, two mushrooms
     alloy5         alloy_5pin_padlock.glb     solid red anodized aluminium: 5 pins,
                                               serrated and spool drivers
 
@@ -71,6 +72,7 @@ def B(v):
 
 FILE = "cutaway_padlock.glb"
 BODY_STYLE = "trainer"                 # which housing to build: see BODY_BUILDERS
+BLOCK_FINISH = "red"                   # what a block housing is made of: "red" or "brass"
 BODY_X, BODY_Z = 0.22, 0.13            # half extents
 BODY_Y0, BODY_Y1 = -0.11, 0.29
 PLUG_R = 0.070
@@ -85,6 +87,7 @@ KEY_PIN_LEN = [0.068, 0.052, 0.078, 0.060]
 DRIVER_LEN = 0.060
 SPOOLS = {2, 3}                        # 1-based pins with a spool driver
 SERRATED = set()                       # 1-based pins with a serrated driver
+MUSHROOMS = set()                      # 1-based pins with a mushroom driver
 KEYWAY_HALF_W = 0.011
 KEYWAY_Y0, KEYWAY_Y1 = -0.064, -0.012
 # Stepped paracentric-style keyway, (x, y). Whatever the warding, the slot |x| < 0.009 stays
@@ -147,6 +150,17 @@ LOCKS = {
             (-KEYWAY_HALF_W, -0.032),
         ],
     ),
+    # A solid brass block with two plain stacks and two mushrooms: nothing in it drops into a
+    # false set, the plug just creeps.
+    "brass": dict(
+        FILE="brass_padlock.glb",
+        BODY_STYLE="block",
+        BLOCK_FINISH="brass",
+        BODY_X=0.215, BODY_Z=0.13,
+        KEY_PIN_LEN=[0.066, 0.054, 0.072, 0.060],
+        SPOOLS=set(),
+        MUSHROOMS={2, 4},
+    ),
     # A solid block of red anodized aluminium, taller than it is wide, with five stacks packed
     # closer together. Three serrated drivers and two spools: every one of them lies.
     "alloy5": dict(
@@ -208,7 +222,8 @@ def configure(lock):
     SHEAR_Y = PLUG_R
     PICK_FULCRUM_Z = PLUG_Z1
     assert len(PIN_Z) == len(KEY_PIN_LEN), "every pin needs a position and a key pin"
-    assert not SPOOLS & SERRATED, "a driver is a spool or serrated, not both"
+    assert len(SPOOLS | SERRATED | MUSHROOMS) == len(SPOOLS) + len(SERRATED) + len(MUSHROOMS), \
+        "a driver is a spool, serrated or a mushroom, never two"
 
 
 # ── Scenes: a clean file when headless, a scene of its own in a live session ──────────────────
@@ -807,7 +822,7 @@ def material(name, rgb, metallic, roughness, alpha=1.0,
 
 def make_materials():
     global M_ANODIZED, M_RAW_ALU, M_BIBLE_CAP, M_BRASS, M_PIN_BRASS, M_STEEL, M_NICKEL, M_BRONZE, M_TOOL, M_GRIP, M_BENCH
-    global M_LAMINATE, M_CUT_STEEL, M_RIVET, M_ANODIZED_RED
+    global M_LAMINATE, M_CUT_STEEL, M_RIVET, M_ANODIZED_RED, M_BODY_BRASS
     # Generate compact deterministic procedural PBR textures (shared across metals to keep GLB small).
     TEX_ANOD_RGH, TEX_ANOD_NRM = make_anodized_maps()
     TEX_MILL_RGH, TEX_MILL_NRM = make_milled_maps()
@@ -840,6 +855,11 @@ def make_materials():
     M_ANODIZED_RED = material(
         "Anodized_Red", (0.50, 0.016, 0.022), 0.94, 0.42,
         rough_tex=TEX_ANOD_RGH, normal_tex=TEX_ANOD_NRM, normal_strength=0.15,
+    )
+    # Not the plug's brass: the housing's materials are made to blend so it can be ghosted.
+    M_BODY_BRASS = material(
+        "Body_Brass", (0.78, 0.57, 0.22), 1.0, 0.36,
+        rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.20,
     )
     M_BIBLE_CAP = material(
         "Bible_Cap_Brass", (0.76, 0.56, 0.24), 1.0, 0.34,
@@ -1065,7 +1085,7 @@ def build_body_laminated():
     return body
 
 
-# ── Body_Cutaway: solid red anodized aluminium block ─────────────────────────────────────────
+# ── Body_Cutaway: a solid block, red anodized aluminium or brass ─────────────────────────────────────────
 
 def build_body_block():
     corner = 0.030
@@ -1080,7 +1100,7 @@ def build_body_block():
         ]
         stack(bm, BODY_X, BODY_Z, corner, levels, corner_segments=7)
 
-    body = make_object("Body_Cutaway", build_body, [M_ANODIZED_RED, M_RAW_ALU, M_BIBLE_CAP])
+    body = make_object("Body_Cutaway", build_body, [M_BODY_BRASS if BLOCK_FINISH == "brass" else M_ANODIZED_RED, M_RAW_ALU, M_BIBLE_CAP])
 
     # A shallow pocket milled into the solid side, where a lockout label would go.
     def build_label_pocket(bm):
@@ -1221,6 +1241,19 @@ def build_pins(plug):
                 (PIN_R, d - 0.0025),
                 (PIN_R - 0.0025, d),
             ]
+        elif i in MUSHROOMS:
+            # Mushroom driver: a thin cap at the foot, a narrow neck right above it, and a long
+            # taper out to full width. LockMechanics.MUSHROOM_* are the same heights.
+            driver_profile = [
+                (PIN_R - 0.0025, 0.0),
+                (PIN_R, 0.0025),
+                (PIN_R, 0.0105),
+                (0.0080, 0.0120),
+                (0.0080, 0.0145),
+                (PIN_R, d - 0.0060),
+                (PIN_R, d - 0.0025),
+                (PIN_R - 0.0025, d),
+            ]
         elif i in SERRATED:
             # Serrated driver: a ladder of fine grooves at each end. Under torque every one of
             # them catches on the shear line on its way up, and each catch feels like a set.
@@ -1243,6 +1276,7 @@ def build_pins(plug):
         driver["pin"] = i
         driver["spool"] = i in SPOOLS
         driver["serrated"] = i in SERRATED
+        driver["mushroom"] = i in MUSHROOMS
 
         # Closed-and-ground helical spring seated flush against the bible cap and top of the driver.
         rest = CHAMBER_TOP - (base + d)

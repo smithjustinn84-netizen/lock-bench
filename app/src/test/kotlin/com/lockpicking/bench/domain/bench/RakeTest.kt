@@ -5,6 +5,7 @@ import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.PinState
 import com.lockpicking.bench.domain.model.LockGeometry
 import com.lockpicking.bench.testing.alloy5Geometry
+import com.lockpicking.bench.testing.brassGeometry
 import com.lockpicking.bench.testing.laminatedGeometry
 import com.lockpicking.bench.testing.trainerGeometry
 import org.junit.Assert.assertEquals
@@ -209,10 +210,23 @@ class RakeTest {
     assertSpoolsUnset(sim, alloy5Geometry)
   }
 
+  @Test
+  fun `no way of working the rake sets a mushroom`() {
+    for (torque in listOf(0.10f, EASED, 0.20f, 0.30f, FIRM)) {
+      for (hz in listOf(0.02f, 0.1f, 1.3f)) {
+        val sim = bench(brassGeometry)
+        sim.pull(torque)
+        sim.scrub(seconds = 30f, hz = hz, low = 0.020f, high = 0.075f)
+        sim.rock(times = 6)
+        assertSpoolsUnset(sim, brassGeometry, "torque $torque at $hz strokes a second")
+      }
+    }
+  }
+
   private fun assertSpoolsUnset(sim: BenchSimulation, geometry: LockGeometry, message: String = "") {
     assertFalse(message, sim.snapshot().opened)
     for ((i, pin) in geometry.pinSpecs.withIndex()) {
-      if (pin.spool) assertEquals("$message pin ${pin.number}", PinState.Resting, sim.readout.state(i))
+      if (pin.waisted) assertEquals("$message pin ${pin.number}", PinState.Resting, sim.readout.state(i))
     }
   }
 

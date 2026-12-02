@@ -5,6 +5,7 @@ import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.PinState
 import com.lockpicking.bench.domain.model.LockGeometry
 import com.lockpicking.bench.testing.alloy5Geometry
+import com.lockpicking.bench.testing.brassGeometry
 import com.lockpicking.bench.testing.laminatedGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +89,28 @@ class LockLineupTest {
     // Easing the wrench with the pick still on it lets the pin through.
     sim.pull(LockMechanics.T_SERRATION - 0.1f)
     assertEquals(PinState.Set, sim.readout.state(binding))
+  }
+
+  @Test
+  fun `the brass lock opens under light tension, creeping through its mushrooms`() {
+    val sim = bench(brassGeometry)
+    sim.pull(EASED)
+    sim.tapBindingPins(3 * brassGeometry.pinCount)
+    assertTrue(sim.snapshot().opened)
+    assertTrue(events.any { it is LockEvent.PlugCreep })
+    assertTrue(events.any { it is LockEvent.CounterRotation })
+  }
+
+  @Test
+  fun `the brass lock's mushrooms hold out against a firm wrench`() {
+    val sim = bench(brassGeometry)
+    sim.pull(FIRM)
+    sim.tapBindingPins(3 * brassGeometry.pinCount)
+    assertFalse(sim.snapshot().opened)
+    assertTrue(events.any { it is LockEvent.SpoolBlocked })
+    for ((i, pin) in brassGeometry.pinSpecs.withIndex()) {
+      if (pin.mushroom) assertEquals(PinState.Resting, sim.readout.state(i))
+    }
   }
 
   @Test
