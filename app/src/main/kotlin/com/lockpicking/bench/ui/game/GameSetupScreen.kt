@@ -1,5 +1,6 @@
 package com.lockpicking.bench.ui.game
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -59,7 +63,7 @@ import com.lockpicking.bench.ui.theme.BenchType
 import org.koin.compose.viewmodel.koinViewModel
 
 private const val MAX_STARS = 3
-private val BackWidth = 96.dp
+private val HeaderKeyWidth = 96.dp
 private val DailyWidth = 300.dp
 private val TierRowHeight = 52.dp
 
@@ -85,7 +89,8 @@ fun GameSetupRoute(
 /**
  * Before a game: every lock at every tier, with its par and what has been done on it so far.
  * Tapping an open tier starts a game there; a locked one says what opens it. Until [board] has
- * been read the locks show without their tiers, so nothing flashes locked.
+ * been read the locks show without their tiers, so nothing flashes locked. The daily lock's past
+ * days open over the board.
  */
 @Composable
 fun GameSetupScreen(
@@ -96,6 +101,9 @@ fun GameSetupScreen(
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var historyOpen by rememberSaveable { mutableStateOf(false) }
+  val history = daily?.takeIf { historyOpen && it.history.isNotEmpty() }
+  BackHandler(enabled = history != null) { historyOpen = false }
   Box(modifier.fillMaxSize().background(BenchColors.Ink)) {
     Vignette()
     Column(
@@ -107,11 +115,36 @@ fun GameSetupScreen(
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-          Text(stringResource(R.string.setup_title), style = BenchType.Headline, color = BenchColors.Text)
-          Text(stringResource(R.string.setup_hint), style = BenchType.Small, color = BenchColors.Dim)
+          Text(
+            stringResource(if (history == null) R.string.setup_title else R.string.history_title),
+            style = BenchType.Headline,
+            color = BenchColors.Text,
+          )
+          Text(
+            if (history == null) {
+              stringResource(R.string.setup_hint)
+            } else {
+              stringResource(R.string.history_hint, history.streak.current, history.streak.longest, history.history.size)
+            },
+            style = BenchType.Small,
+            color = BenchColors.Dim,
+          )
         }
-        if (daily != null) DailyKey(daily, onClick = { onDaily(daily.lock) }, Modifier.padding(end = 10.dp).width(DailyWidth))
-        Row(Modifier.width(BackWidth)) { BenchButton(stringResource(R.string.control_back), onClick = onBack) }
+        if (daily != null && history == null) {
+          DailyKey(daily, onClick = { onDaily(daily.lock) }, Modifier.padding(end = 10.dp).width(DailyWidth))
+          if (daily.history.isNotEmpty()) {
+            Row(Modifier.padding(end = 10.dp).width(HeaderKeyWidth)) {
+              BenchButton(stringResource(R.string.control_history)) { historyOpen = true }
+            }
+          }
+        }
+        Row(Modifier.width(HeaderKeyWidth)) {
+          BenchButton(stringResource(R.string.control_back), onClick = { if (history != null) historyOpen = false else onBack() })
+        }
+      }
+      if (history != null) {
+        DailyHistory(history.history, Modifier.weight(1f))
+        return@Column
       }
       Row(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         LockModel.entries.forEach { lock ->
@@ -227,11 +260,13 @@ private fun DailyKey(daily: DailyEntry, onClick: () -> Unit, modifier: Modifier 
   val lockName = stringResource(daily.lock.lock.label)
   val tierName = stringResource(daily.lock.tier.label)
   val kept = daily.kept
-  val description = if (kept == null) {
+  val streak = daily.streak.current
+  val opened = if (kept == null) {
     stringResource(R.string.cd_setup_daily, lockName, tierName)
   } else {
     stringResource(R.string.cd_setup_daily_kept, lockName, tierName, formatGameTime(kept.millis), kept.stars)
   }
+  val description = if (streak > 0) stringResource(R.string.cd_setup_daily_streak, opened, streak) else opened
   Row(
     modifier
       .heightIn(min = TierRowHeight)
@@ -247,7 +282,13 @@ private fun DailyKey(daily: DailyEntry, onClick: () -> Unit, modifier: Modifier 
     Image(painterResource(daily.lock.lock.thumbnail), contentDescription = null, modifier = Modifier.size(28.dp))
     Column(Modifier.weight(1f)) {
       Row {
-        Text(stringResource(R.string.setup_daily), Modifier.weight(1f), style = BenchType.Button, color = BenchColors.Brass, maxLines = 1)
+        Text(
+          if (streak > 0) stringResource(R.string.setup_daily_streak, streak) else stringResource(R.string.setup_daily),
+          Modifier.weight(1f),
+          style = BenchType.Button,
+          color = BenchColors.Brass,
+          maxLines = 1,
+        )
         if (kept != null) Stars(kept.stars)
       }
       Row {
@@ -266,7 +307,7 @@ private fun DailyKey(daily: DailyEntry, onClick: () -> Unit, modifier: Modifier 
 
 /** The most stars a round on this tier has earned, out of [MAX_STARS]. */
 @Composable
-private fun Stars(earned: Int) {
+internal fun Stars(earned: Int) {
   Row {
     Text("★".repeat(earned), style = BenchType.Button, color = BenchColors.Brass)
     Text("☆".repeat(MAX_STARS - earned), style = BenchType.Button, color = BenchColors.Dim)

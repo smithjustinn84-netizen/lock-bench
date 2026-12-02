@@ -111,6 +111,8 @@ Each lock climbs on its own. **APPRENTICE** is always open, and two stars on a t
 
 **DAILY LOCK**, at the top of the board, is one lock, tier and binding order for the day, the same on every phone that shares the date. Your first open is your time and stars for the day. Because the order does not change, picking it again is practice and leaves that alone. Any lock or tier can come up, even one you have not opened on the board, and nothing done on it counts towards the board's times, stars or tiers. It changes at midnight; a round dealt before then counts for the day it was dealt. Giving up does not use up the day.
 
+Opening the daily lock on consecutive days builds a streak, shown on its key. Today's counts as soon as it is opened, and a streak lasts until a whole day is missed. **HISTORY** lists every daily lock you have opened, with its time and stars, and your longest streak.
+
 | Tier | What you still get |
 | --- | --- |
 | **APPRENTICE** | Set count, and the wrench's marked zones and band. Par 45 s. |

@@ -6,6 +6,7 @@ import com.lockpicking.bench.data.DailyRecord
 import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyStreak
 import com.lockpicking.bench.domain.game.GameCalendar
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
@@ -14,8 +15,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Today's lock and how it was first opened, or null if it has not been. */
-data class DailyEntry(val lock: DailyLock, val kept: DailyRecord?)
+/** Today's lock, every day's that has been opened, the latest first, and how many days running that is. */
+data class DailyEntry(val lock: DailyLock, val history: List<DailyRecord>, val streak: DailyStreak) {
+  /** How today's lock was first opened, or null if it has not been. */
+  val kept: DailyRecord? get() = history.firstOrNull { it.day == lock.day }
+}
 
 /** The records behind the game's setup screen: what has been done on each lock at each tier. */
 class GameSetupViewModel(private val records: GameRecords, private val calendar: GameCalendar) : ViewModel() {
@@ -37,7 +41,8 @@ class GameSetupViewModel(private val records: GameRecords, private val calendar:
     viewModelScope.launch {
       _board.value = records.board()
       val today = calendar.today()
-      _daily.value = DailyEntry(DailyLock.of(today), records.daily(today))
+      val history = records.dailyHistory()
+      _daily.value = DailyEntry(DailyLock.of(today), history, DailyStreak.of(history.map { it.day }, today))
     }
   }
 }

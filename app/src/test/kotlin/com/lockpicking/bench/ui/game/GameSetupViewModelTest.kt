@@ -5,6 +5,7 @@ import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyStreak
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ class GameSetupViewModelTest {
     val dailies = mutableMapOf<Long, DailyRecord>()
     override suspend fun daily(day: Long): DailyRecord? = dailies[day]
     override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
+    override suspend fun dailyHistory(): List<DailyRecord> = dailies.values.sortedByDescending { it.day }
   }
 
   @Before
@@ -71,11 +73,13 @@ class GameSetupViewModelTest {
     val vm = GameSetupViewModel(records) { today }
     vm.refresh()
     advanceUntilIdle()
-    assertEquals(DailyEntry(DailyLock.of(20_000L), kept), vm.daily.value)
+    assertEquals(DailyEntry(DailyLock.of(20_000L), listOf(kept), DailyStreak(1, 1)), vm.daily.value)
+    assertEquals(kept, vm.daily.value!!.kept)
 
     today++
     vm.refresh()
     advanceUntilIdle()
-    assertEquals(DailyEntry(DailyLock.of(20_001L), null), vm.daily.value)
+    assertEquals(DailyEntry(DailyLock.of(20_001L), listOf(kept), DailyStreak(1, 1)), vm.daily.value)
+    assertNull("today's is not opened yet, but the streak is not broken", vm.daily.value!!.kept)
   }
 }

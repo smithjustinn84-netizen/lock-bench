@@ -1,6 +1,14 @@
 package com.lockpicking.bench.data
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
 import kotlinx.coroutines.CoroutineScope
@@ -23,13 +31,18 @@ class DataStoreGameRecordsTest {
   private val first = DailyRecord(day = 20_000L, millis = 30_000L, stars = 2, raked = true)
 
   /** One run of the app: the store is closed at the end, as a second one on an open file throws. */
-  private suspend fun <T> launch(block: suspend (GameRecords) -> T): T {
+  private suspend fun <T> launch(block: suspend (GameRecords) -> T): T = open { block(DataStoreGameRecords(it)) }
+
+  /** Changes the file itself, as another build of the app might have left it. */
+  private suspend fun edit(block: (MutablePreferences) -> Unit) = open { store -> store.edit { block(it) } }
+
+  private suspend fun <T> open(block: suspend (DataStore<Preferences>) -> T): T {
     val job = Job()
     val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
       File(folder.root, "game_records.preferences_pb")
     }
     return try {
-      block(DataStoreGameRecords(store))
+      block(store)
     } finally {
       job.cancelAndJoin()
     }
@@ -55,13 +68,38 @@ class DataStoreGameRecordsTest {
   }
 
   @Test
-  fun `a new day replaces the last one, every part of it`() = runTest {
+  fun `a new day is added and the earlier one is still there`() = runTest {
     launch { it.saveDaily(first) }
     val next = DailyRecord(first.day + 1, millis = 45_000L, stars = 1, raked = false)
     assertNull("nothing yet on the new day", launch { it.daily(next.day) })
     assertEquals(next, launch { it.saveDaily(next) })
     assertEquals(next, launch { it.daily(next.day) })
-    assertNull("only the last day is kept", launch { it.daily(first.day) })
+    assertEquals(first, launch { it.daily(first.day) })
+    assertEquals("the latest first", listOf(next, first), launch { it.dailyHistory() })
+  }
+
+  @Test
+  fun `the one day an earlier build kept is carried into the history`() = runTest {
+    edit { prefs ->
+      prefs[longPreferencesKey("daily_day")] = first.day
+      prefs[longPreferencesKey("daily_millis")] = first.millis
+      prefs[intPreferencesKey("daily_stars")] = first.stars
+      prefs[booleanPreferencesKey("daily_raked")] = first.raked
+    }
+    assertEquals(first, launch { it.daily(first.day) })
+    val again = DailyRecord(first.day, millis = 5_000L, stars = 3, raked = false)
+    assertEquals("it still counts as the first open", first, launch { it.saveDaily(again) })
+
+    val next = DailyRecord(first.day + 1, millis = 45_000L, stars = 1, raked = false)
+    launch { it.saveDaily(next) }
+    assertEquals(listOf(next, first), launch { it.dailyHistory() })
+    edit { prefs -> assertEquals(setOf("daily_history"), prefs.asMap().keys.map { it.name }.toSet()) }
+  }
+
+  @Test
+  fun `a day that cannot be read does not lose the rest`() = runTest {
+    edit { prefs -> prefs[stringSetPreferencesKey("daily_history")] = setOf("20000:30000:2:true", "", "x:1:2:true", "1:2:3") }
+    assertEquals(listOf(first), launch { it.dailyHistory() })
   }
 
   @Test

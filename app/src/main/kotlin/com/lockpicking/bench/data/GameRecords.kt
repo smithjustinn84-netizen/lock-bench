@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.GameCalendar
 import com.lockpicking.bench.domain.game.GameClock
@@ -57,11 +58,14 @@ interface GameRecords {
   /** Everything kept, for every lock on every tier, in one read. */
   suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord>
 
-  /** How the lock of [day] was first opened, or null if it has not been. Only the last day opened is kept. */
+  /** How the lock of [day] was first opened, or null if it has not been. */
   suspend fun daily(day: Long): DailyRecord?
 
   /** Keeps [record] unless its day's lock has been opened already. Returns what is kept for that day. */
   suspend fun saveDaily(record: DailyRecord): DailyRecord
+
+  /** Every day whose lock has been opened, the latest first. */
+  suspend fun dailyHistory(): List<DailyRecord>
 }
 
 class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameRecords {
@@ -96,27 +100,41 @@ class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameReco
     }
   }
 
-  override suspend fun daily(day: Long): DailyRecord? = dailyIn(store.data.first())?.takeIf { it.day == day }
+  override suspend fun daily(day: Long): DailyRecord? = dailiesIn(store.data.first())[day]
+
+  override suspend fun dailyHistory(): List<DailyRecord> = dailiesIn(store.data.first()).values.sortedByDescending { it.day }
 
   override suspend fun saveDaily(record: DailyRecord): DailyRecord {
     var kept = record
     store.edit { prefs ->
-      val before = dailyIn(prefs)
-      if (before?.day == record.day) {
-        kept = before
-      } else {
-        prefs[DAILY_DAY] = record.day
-        prefs[DAILY_MILLIS] = record.millis
-        prefs[DAILY_STARS] = record.stars
-        prefs[DAILY_RAKED] = record.raked
-      }
+      val before = dailiesIn(prefs)
+      kept = before[record.day] ?: record
+      if (record.day in before) return@edit
+      prefs[DAILY_HISTORY] = (before.values + record).map { it.encoded() }.toSet()
+      prefs.remove(DAILY_DAY)
+      prefs.remove(DAILY_MILLIS)
+      prefs.remove(DAILY_STARS)
+      prefs.remove(DAILY_RAKED)
     }
     return kept
   }
 
-  private fun dailyIn(prefs: Preferences): DailyRecord? {
+  /** Every day kept, by its day, with the one day earlier builds kept on its own. */
+  private fun dailiesIn(prefs: Preferences): Map<Long, DailyRecord> =
+    (listOfNotNull(lastDailyIn(prefs)) + prefs[DAILY_HISTORY].orEmpty().mapNotNull { decodeDaily(it) }).associateBy { it.day }
+
+  private fun lastDailyIn(prefs: Preferences): DailyRecord? {
     val day = prefs[DAILY_DAY] ?: return null
     return DailyRecord(day, prefs[DAILY_MILLIS] ?: return null, prefs[DAILY_STARS] ?: 0, prefs[DAILY_RAKED] ?: false)
+  }
+
+  private fun DailyRecord.encoded() = listOf(day, millis, stars, raked).joinToString(DAILY_SEPARATOR)
+
+  /** The record in [text], or null if it is not one: a day that cannot be read is not worth losing the rest over. */
+  private fun decodeDaily(text: String): DailyRecord? {
+    val match = DAILY_FORM.matchEntire(text) ?: return null
+    val (day, millis, stars) = match.destructured
+    return DailyRecord(day.toLong(), millis.toLong(), stars.toInt(), raked = text.endsWith("true"))
   }
 
   private fun starsKey(lock: LockModel, tier: GameTier) = intPreferencesKey("stars_${lock.id}_${tier.name.lowercase()}")
@@ -132,6 +150,11 @@ class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameReco
   }
 
   private companion object {
+    val DAILY_HISTORY = stringSetPreferencesKey("daily_history")
+    const val DAILY_SEPARATOR = ":"
+    val DAILY_FORM = Regex("""(-?\d{1,18}):(\d{1,18}):(\d):(true|false)""")
+
+    // Where earlier builds kept the last day opened, and only that.
     val DAILY_DAY = longPreferencesKey("daily_day")
     val DAILY_MILLIS = longPreferencesKey("daily_millis")
     val DAILY_STARS = intPreferencesKey("daily_stars")

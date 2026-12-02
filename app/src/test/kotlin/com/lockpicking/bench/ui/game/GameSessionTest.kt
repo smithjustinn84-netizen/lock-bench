@@ -64,6 +64,7 @@ class GameSessionTest {
       return dailies[day]
     }
     override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
+    override suspend fun dailyHistory(): List<DailyRecord> = dailies.values.sortedByDescending { it.day }
   }
 
   private val records = FakeRecords()

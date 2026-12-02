@@ -85,6 +85,7 @@ class LockBenchViewModelTest {
     val dailies = mutableMapOf<Long, DailyRecord>()
     override suspend fun daily(day: Long): DailyRecord? = dailies[day]
     override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
+    override suspend fun dailyHistory(): List<DailyRecord> = dailies.values.sortedByDescending { it.day }
   }
 
   private val records = FakeRecords()
