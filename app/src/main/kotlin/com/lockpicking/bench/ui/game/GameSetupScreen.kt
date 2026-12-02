@@ -134,8 +134,9 @@ private fun LockColumn(
         Text(stringResource(lock.label), style = BenchType.Headline, color = BenchColors.Brass)
       }
       if (board != null) {
-        // Where the climb is: the lowest open tier that has not earned every star yet.
-        val next = GameTier.entries.firstOrNull { board.isOpen(lock, it) && (board[lock to it]?.stars ?: 0) < MAX_STARS }
+        // Where the climb is: the highest open tier that has not earned every star yet, so the
+        // mark moves up to a tier as soon as it opens.
+        val next = GameTier.entries.lastOrNull { board.isOpen(lock, it) && (board[lock to it]?.stars ?: 0) < MAX_STARS }
         GameTier.entries.forEach { tier ->
           TierRow(lock, tier, board[lock to tier] ?: GameRecord(), open = board.isOpen(lock, tier), next = tier == next) {
             onPlay(lock, tier)
