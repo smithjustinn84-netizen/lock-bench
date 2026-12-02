@@ -119,7 +119,7 @@ Each lock climbs on its own. **APPRENTICE** is always open, and two stars on a t
 
 Those pars are the trainer's. The Laminated lock gets three quarters of them, the Brass lock one and a quarter and the Alloy 5-Pin one and three quarters. The lock and tier are chosen on the board, and stay the same until you go back to it.
 
-The plug dial's needle stays on every tier, because a real picker feels the plug creep. Its per-set ticks go with the set count. Tap the shackle (or **NEXT LOCK**) to deal the next lock, or **DONE** to go back to the board. **GIVE UP**, or the back gesture, asks before it throws a round away. The sandbox is left exactly as it was: a game never touches its hints, ghost, exploded view or camera.
+The plug dial's needle stays on every tier, because a real picker feels the plug creep. Its per-set ticks go with the set count. Tap the shackle (or **NEXT LOCK**) to deal the next lock, or **DONE** to go back to the board. **GIVE UP**, or the back gesture, asks before it throws a round away. The sandbox is left exactly as it was: a game never touches its lock, hints, ghost, exploded view or camera.
 
 ## Views
 

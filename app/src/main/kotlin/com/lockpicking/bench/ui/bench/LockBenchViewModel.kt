@@ -88,6 +88,9 @@ class LockBenchViewModel(
   private val wake = Channel<Unit>(Channel.CONFLATED)
   private var simulation: BenchSimulation? = null
   private var lastSnapshot: BenchSnapshot? = null
+
+  /** The lock the sandbox was left with when a game started, to go back on the bench after it. */
+  private var sandboxLock: LockModel? = null
   private val session = GameSession(records, clock, viewModelScope, update = ::updateGame)
 
   /** Live pin travel, or null until the model has bound. */
@@ -144,6 +147,7 @@ class LockBenchViewModel(
     val state = _uiState.value
     if (!state.restored || state.game != null || lock == state.lock) return
     putOnBench(lock)
+    viewModelScope.launch { prefs.saveLock(lock) }
   }
 
   private fun putOnBench(lock: LockModel) {
@@ -164,7 +168,6 @@ class LockBenchViewModel(
         game = it.game,
       )
     }
-    viewModelScope.launch { prefs.saveLock(lock) }
     loadModelInfo(lock)
   }
 
@@ -345,6 +348,7 @@ class LockBenchViewModel(
   private fun startGame(lock: LockModel, tier: GameTier, daily: DailyLock?) {
     val state = _uiState.value
     if (!state.restored) return
+    if (state.game == null) sandboxLock = state.lock
     session.end()
     _uiState.update {
       it.copy(
@@ -375,12 +379,17 @@ class LockBenchViewModel(
     val state = _uiState.value
     if (state.game == null) return
     session.end()
+    _uiState.update { it.copy(game = null, presetResetKey = it.presetResetKey + 1) }
+    val usual = sandboxLock ?: state.lock
+    if (usual != state.lock) {
+      putOnBench(usual)
+      return
+    }
     simulation?.run {
       deal(LockMechanics.defaultBindingOrder(geometry.pinCount))
       setExplode(state.explode)
       setGhost(state.ghost)
     }
-    _uiState.update { it.copy(game = null, presetResetKey = it.presetResetKey + 1) }
     publish()
     wake()
   }

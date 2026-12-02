@@ -496,7 +496,42 @@ class LockBenchViewModelTest {
     state = vm.uiState.value
     assertEquals(5, state.pinCount)
     assertEquals(7_000L, state.game!!.bestMillis)
-    assertEquals(LockModel.Alloy5, prefs.lock)
+    assertNull("a game's lock is not the sandbox's", prefs.lock)
+  }
+
+  @Test
+  fun `the sandbox gets its own lock back after a game on another`() = runTest(dispatcher) {
+    prefs.lock = LockModel.Laminated
+    val vm = viewModel()
+    val scene = startScene(vm)
+    vm.onDailyStarted(DailyLock(day = 20_000L, lock = LockModel.Alloy5, tier = GameTier.Master))
+    assertEquals(LockModel.Alloy5, vm.uiState.value.lock)
+    scene.cancel()
+    vm.onModelBound(alloy5Geometry)
+    vm.onGameQuit()
+    advanceUntilIdle()
+
+    assertEquals(LockModel.Laminated, vm.uiState.value.lock)
+    assertNull(vm.uiState.value.game)
+    assertNull("nothing to pick until it is back", vm.readout)
+    assertEquals(LockModel.Laminated, prefs.lock)
+
+    // And picks like the sandbox's: no game deals it when it arrives.
+    startScene(vm)
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    assertEquals(0, vm.uiState.value.bindingPin)
+    assertEquals(0L, vm.gameElapsedMillis())
+  }
+
+  @Test
+  fun `a second game started before the first is quit still gives the sandbox's lock back`() = runTest(dispatcher) {
+    prefs.lock = LockModel.Laminated
+    val vm = viewModel()
+    vm.onGameStarted(LockModel.Alloy5, GameTier.Apprentice)
+    vm.onGameStarted(LockModel.Brass, GameTier.Apprentice)
+    vm.onGameQuit()
+    assertEquals(LockModel.Laminated, vm.uiState.value.lock)
   }
 
   @Test
