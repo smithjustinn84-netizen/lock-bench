@@ -23,6 +23,7 @@ Pick one from the row of locks in the **BENCH** drawer. Each is its own model wi
 
 <p align="center">
   <img src="docs/screenshots/laminated.png" width="49%" alt="The laminated steel padlock, with four plain pin stacks showing in its cutaway" />
+  <img src="docs/screenshots/brass.png" width="49%" alt="The solid brass padlock, with two plain and two mushroom drivers on the pick pad" />
   <img src="docs/screenshots/alloy_5pin.png" width="49%" alt="The red anodized aluminium padlock, with five stacks of serrated and spool drivers" />
 </p>
 
