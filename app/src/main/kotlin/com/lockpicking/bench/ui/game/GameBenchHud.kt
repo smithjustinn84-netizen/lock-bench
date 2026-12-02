@@ -86,6 +86,7 @@ fun BoxScope.GameOverlays(
   val asking = confirmQuit && result == null
   if (asking) {
     GiveUpCard(
+      daily = game.daily != null && game.dailyCounted == true,
       onQuit = onQuit,
       onKeepPicking = onKeepPicking,
       modifier = Modifier
@@ -97,13 +98,20 @@ fun BoxScope.GameOverlays(
   DisposableEffect(asking) { onDispose { onPlaced(HudPart.Confirm, Rect.Zero) } }
 }
 
-/** Asked before a round is thrown away. The clock runs on under it. */
+/**
+ * Asked before a round is thrown away, and with it the day's one try if it is a [daily] lock's.
+ * The clock runs on under it.
+ */
 @Composable
-private fun GiveUpCard(onQuit: () -> Unit, onKeepPicking: () -> Unit, modifier: Modifier = Modifier) {
+private fun GiveUpCard(daily: Boolean, onQuit: () -> Unit, onKeepPicking: () -> Unit, modifier: Modifier = Modifier) {
   Panel(modifier.arrive()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(stringResource(R.string.game_give_up_title), style = BenchType.Headline, color = BenchColors.Text)
-      Text(stringResource(R.string.game_give_up_body), style = BenchType.Readout, color = BenchColors.Dim)
+      Text(
+        stringResource(if (daily) R.string.game_give_up_daily_body else R.string.game_give_up_body),
+        style = BenchType.Readout,
+        color = BenchColors.Dim,
+      )
       Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BenchButton(stringResource(R.string.game_keep_picking), selected = true, onClick = onKeepPicking)
         BenchButton(stringResource(R.string.control_give_up), onClick = onQuit)

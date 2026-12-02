@@ -2,6 +2,7 @@ package com.lockpicking.bench.data
 
 import android.os.SystemClock
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -30,8 +31,18 @@ data class GameRecord(
   val played: Boolean get() = hookMillis != null || rakeMillis != null || stars > 0
 }
 
-/** How the lock of [day] was first opened. Later opens are practice and leave it alone. */
-data class DailyRecord(val day: Long, val millis: Long, val stars: Int, val raked: Boolean)
+/**
+ * How the one try at the lock of [day] that counts went. It was opened in [millis], or given up,
+ * and then that is null. Any try after it is practice and leaves it alone.
+ */
+data class DailyRecord(val day: Long, val millis: Long?, val stars: Int, val raked: Boolean) {
+  val opened: Boolean get() = millis != null
+
+  companion object {
+    /** The try at [day]'s lock has started and has not opened it. */
+    fun unopened(day: Long) = DailyRecord(day, millis = null, stars = 0, raked = false)
+  }
+}
 
 /** Whether [tier] on [lock] can be played, by what this board keeps. See [Progression.isOpen]. */
 fun Map<Pair<LockModel, GameTier>, GameRecord>.isOpen(lock: LockModel, tier: GameTier): Boolean = Progression.isOpen(
@@ -58,13 +69,19 @@ interface GameRecords {
   /** Everything kept, for every lock on every tier, in one read. */
   suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord>
 
-  /** How the lock of [day] was first opened, or null if it has not been. */
+  /** How the try at the lock of [day] went, or null if there has not been one. */
   suspend fun daily(day: Long): DailyRecord?
 
-  /** Keeps [record] unless its day's lock has been opened already. Returns what is kept for that day. */
-  suspend fun saveDaily(record: DailyRecord): DailyRecord
+  /**
+   * Uses up [day]'s one try, which is unopened until [completeDaily]. Returns false, and changes
+   * nothing, if it was used already. Only the round that was told true may complete it.
+   */
+  suspend fun claimDaily(day: Long): Boolean
 
-  /** Every day whose lock has been opened, the latest first. */
+  /** The claimed try opened its lock. A day that has been opened already is left alone. */
+  suspend fun completeDaily(record: DailyRecord)
+
+  /** Every day whose lock has been tried, opened or given up, the latest first. */
   suspend fun dailyHistory(): List<DailyRecord>
 }
 
@@ -104,19 +121,29 @@ class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameReco
 
   override suspend fun dailyHistory(): List<DailyRecord> = dailiesIn(store.data.first()).values.sortedByDescending { it.day }
 
-  override suspend fun saveDaily(record: DailyRecord): DailyRecord {
-    var kept = record
+  override suspend fun claimDaily(day: Long): Boolean {
+    var claimed = false
     store.edit { prefs ->
       val before = dailiesIn(prefs)
-      kept = before[record.day] ?: record
-      if (record.day in before) return@edit
-      prefs[DAILY_HISTORY] = (before.values + record).map { it.encoded() }.toSet()
-      prefs.remove(DAILY_DAY)
-      prefs.remove(DAILY_MILLIS)
-      prefs.remove(DAILY_STARS)
-      prefs.remove(DAILY_RAKED)
+      claimed = day !in before
+      if (claimed) prefs.putDailies(before + (day to DailyRecord.unopened(day)))
     }
-    return kept
+    return claimed
+  }
+
+  override suspend fun completeDaily(record: DailyRecord) {
+    store.edit { prefs ->
+      val before = dailiesIn(prefs)
+      if (before[record.day]?.opened != true) prefs.putDailies(before + (record.day to record))
+    }
+  }
+
+  private fun MutablePreferences.putDailies(dailies: Map<Long, DailyRecord>) {
+    this[DAILY_HISTORY] = dailies.values.map { it.encoded() }.toSet()
+    remove(DAILY_DAY)
+    remove(DAILY_MILLIS)
+    remove(DAILY_STARS)
+    remove(DAILY_RAKED)
   }
 
   /** Every day kept, by its day, with the one day earlier builds kept on its own. */
@@ -128,10 +155,14 @@ class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameReco
     return DailyRecord(day, prefs[DAILY_MILLIS] ?: return null, prefs[DAILY_STARS] ?: 0, prefs[DAILY_RAKED] ?: false)
   }
 
-  private fun DailyRecord.encoded() = listOf(day, millis, stars, raked).joinToString(DAILY_SEPARATOR)
+  private fun DailyRecord.encoded(): String {
+    val parts = if (opened) listOf(day, millis, stars, raked) else listOf(day, DAILY_UNOPENED)
+    return parts.joinToString(DAILY_SEPARATOR)
+  }
 
   /** The record in [text], or null if it is not one: a day that cannot be read is not worth losing the rest over. */
   private fun decodeDaily(text: String): DailyRecord? {
+    UNOPENED_FORM.matchEntire(text)?.let { return DailyRecord.unopened(it.groupValues[1].toLong()) }
     val match = DAILY_FORM.matchEntire(text) ?: return null
     val (day, millis, stars) = match.destructured
     return DailyRecord(day.toLong(), millis.toLong(), stars.toInt(), raked = text.endsWith("true"))
@@ -152,6 +183,8 @@ class DataStoreGameRecords(private val store: DataStore<Preferences>) : GameReco
   private companion object {
     val DAILY_HISTORY = stringSetPreferencesKey("daily_history")
     const val DAILY_SEPARATOR = ":"
+    const val DAILY_UNOPENED = "unopened"
+    val UNOPENED_FORM = Regex("""(-?\d{1,18}):unopened""")
     val DAILY_FORM = Regex("""(-?\d{1,18}):(\d{1,18}):(\d):(true|false)""")
 
     // Where earlier builds kept the last day opened, and only that.

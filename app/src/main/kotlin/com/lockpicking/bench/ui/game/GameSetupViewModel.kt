@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Today's lock, every day's that has been opened, the latest first, and how many days running that is. */
+/** Today's lock, every day's that has been tried, the latest first, and how many days running it was opened. */
 data class DailyEntry(val lock: DailyLock, val history: List<DailyRecord>, val streak: DailyStreak) {
-  /** How today's lock was first opened, or null if it has not been. */
+  /** How the try at today's lock went, or null if it has not been tried. */
   val kept: DailyRecord? get() = history.firstOrNull { it.day == lock.day }
 }
 
@@ -42,7 +42,7 @@ class GameSetupViewModel(private val records: GameRecords, private val calendar:
       _board.value = records.board()
       val today = calendar.today()
       val history = records.dailyHistory()
-      _daily.value = DailyEntry(DailyLock.of(today), history, DailyStreak.of(history.map { it.day }, today))
+      _daily.value = DailyEntry(DailyLock.of(today), history, DailyStreak.of(history.filter { it.opened }.map { it.day }, today))
     }
   }
 }

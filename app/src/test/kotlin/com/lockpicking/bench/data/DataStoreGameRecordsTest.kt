@@ -17,7 +17,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -48,6 +50,21 @@ class DataStoreGameRecordsTest {
     }
   }
 
+  /** A try that opens its lock, as a round that counts does it. */
+  private suspend fun GameRecords.play(record: DailyRecord) {
+    assertTrue(claimDaily(record.day))
+    completeDaily(record)
+  }
+
+  @Test
+  fun `a try that was never opened is still used up on the next launch`() = runTest {
+    assertTrue(launch { it.claimDaily(first.day) })
+    assertEquals(DailyRecord.unopened(first.day), launch { it.daily(first.day) })
+    assertFalse(launch { it.claimDaily(first.day) })
+    assertTrue("the next day is another try", launch { it.claimDaily(first.day + 1) })
+    assertEquals(2, launch { it.dailyHistory() }.size)
+  }
+
   @Test
   fun `there is no daily record before the first open`() = runTest {
     assertNull(launch { it.daily(first.day) })
@@ -55,24 +72,25 @@ class DataStoreGameRecordsTest {
 
   @Test
   fun `the daily record is there on the next launch, every part of it`() = runTest {
-    assertEquals(first, launch { it.saveDaily(first) })
+    launch { it.play(first) }
     assertEquals(first, launch { it.daily(first.day) })
   }
 
   @Test
   fun `a later open the same day leaves the first one kept`() = runTest {
-    launch { it.saveDaily(first) }
+    launch { it.play(first) }
     val later = DailyRecord(first.day, millis = 5_000L, stars = 3, raked = false)
-    assertEquals("it answers with what is kept", first, launch { it.saveDaily(later) })
+    assertFalse(launch { it.claimDaily(first.day) })
+    launch { it.completeDaily(later) }
     assertEquals(first, launch { it.daily(first.day) })
   }
 
   @Test
   fun `a new day is added and the earlier one is still there`() = runTest {
-    launch { it.saveDaily(first) }
+    launch { it.play(first) }
     val next = DailyRecord(first.day + 1, millis = 45_000L, stars = 1, raked = false)
     assertNull("nothing yet on the new day", launch { it.daily(next.day) })
-    assertEquals(next, launch { it.saveDaily(next) })
+    launch { it.play(next) }
     assertEquals(next, launch { it.daily(next.day) })
     assertEquals(first, launch { it.daily(first.day) })
     assertEquals("the latest first", listOf(next, first), launch { it.dailyHistory() })
@@ -82,16 +100,15 @@ class DataStoreGameRecordsTest {
   fun `the one day an earlier build kept is carried into the history`() = runTest {
     edit { prefs ->
       prefs[longPreferencesKey("daily_day")] = first.day
-      prefs[longPreferencesKey("daily_millis")] = first.millis
+      prefs[longPreferencesKey("daily_millis")] = first.millis!!
       prefs[intPreferencesKey("daily_stars")] = first.stars
       prefs[booleanPreferencesKey("daily_raked")] = first.raked
     }
     assertEquals(first, launch { it.daily(first.day) })
-    val again = DailyRecord(first.day, millis = 5_000L, stars = 3, raked = false)
-    assertEquals("it still counts as the first open", first, launch { it.saveDaily(again) })
+    assertFalse("it still counts as the day's try", launch { it.claimDaily(first.day) })
 
     val next = DailyRecord(first.day + 1, millis = 45_000L, stars = 1, raked = false)
-    launch { it.saveDaily(next) }
+    launch { it.play(next) }
     assertEquals(listOf(next, first), launch { it.dailyHistory() })
     edit { prefs -> assertEquals(setOf("daily_history"), prefs.asMap().keys.map { it.name }.toSet()) }
   }
@@ -109,7 +126,7 @@ class DataStoreGameRecordsTest {
       it.saveStars(LockModel.Trainer, GameTier.Apprentice, 3)
     }
     val board = launch { it.board() }
-    launch { it.saveDaily(first) }
+    launch { it.play(first) }
     assertEquals(board, launch { it.board() })
 
     launch { it.saveBest(LockModel.Trainer, GameTier.Apprentice, 10_000L) }

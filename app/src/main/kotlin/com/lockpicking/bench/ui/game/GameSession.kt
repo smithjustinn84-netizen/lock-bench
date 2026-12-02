@@ -16,7 +16,9 @@ import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.bench.CameraPreset
 import com.lockpicking.bench.ui.bench.GameUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -40,6 +42,9 @@ class GameSession(
 
   /** The day's lock this round is, or null. Its day is the one it was dealt on, however late it opens. */
   private var daily: DailyLock? = null
+
+  /** Whether this round is the day's one try, being asked since the plug took up, or null before that. */
+  private var claim: Deferred<Boolean>? = null
 
   /** The time to beat this round, once it has been read: the hook's, or the rake's after [markRaked]. */
   private var best: Long? = null
@@ -66,6 +71,7 @@ class GameSession(
     )
     this.lock = lock
     this.daily = daily
+    claim = null
     round = next
     best = null
     showBest(next, PickTool.Hook)
@@ -118,6 +124,8 @@ class GameSession(
    */
   fun score(event: LockEvent) {
     val current = round ?: return
+    // The order starts to show once a pin binds, and so does the day's one try.
+    if (event is LockEvent.TensionBite && claim == null) daily?.let { claim = claimDaily(current, it) }
     val before = current.mistakes
     if (!current.onEvent(event, clock.nowMillis())) {
       if (current.mistakes != before) update { it.copy(mistakes = current.mistakes) }
@@ -160,16 +168,24 @@ class GameSession(
     reveal(result, best)
   }
 
-  /** Shows [finished]'s result, and keeps it for [daily]'s day if it is the first open of that day's lock. */
+  /** Uses up [daily]'s day, if nothing has yet, and says whether [by] is the try that did. */
+  private fun claimDaily(by: GameRound, daily: DailyLock): Deferred<Boolean> = scope.async {
+    val counts = records.claimDaily(daily.day)
+    if (round === by) update { it.copy(dailyCounted = counts) }
+    counts
+  }
+
+  /** Shows [finished]'s result, and keeps it for [daily]'s day if it is that day's one try. */
   private fun finishDaily(finished: GameRound, daily: DailyLock) {
     val result = finished.result(previousBestMillis = best)
     reveal(result, best)
     bestRead?.cancel()
     val record = DailyRecord(daily.day, result.timeMillis, result.stars, result.raked)
+    val claim = claim ?: claimDaily(finished, daily)
     scope.launch {
-      val counted = records.daily(daily.day) == null
-      val kept = records.saveDaily(record)
-      if (round === finished) update { it.copy(dailyCounted = counted, bestMillis = kept.millis) }
+      if (claim.await()) records.completeDaily(record)
+      val kept = records.daily(daily.day)
+      if (round === finished) update { it.copy(bestMillis = kept?.millis) }
     }
   }
 

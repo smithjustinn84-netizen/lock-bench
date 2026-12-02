@@ -63,7 +63,15 @@ class GameSessionTest {
       gate?.await()
       return dailies[day]
     }
-    override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
+    override suspend fun claimDaily(day: Long): Boolean {
+      gate?.await()
+      if (day in dailies) return false
+      dailies[day] = DailyRecord.unopened(day)
+      return true
+    }
+    override suspend fun completeDaily(record: DailyRecord) {
+      if (dailies[record.day]?.opened != true) dailies[record.day] = record
+    }
     override suspend fun dailyHistory(): List<DailyRecord> = dailies.values.sortedByDescending { it.day }
   }
 
@@ -338,8 +346,95 @@ class GameSessionTest {
     ui = GameUiState(tier = of.tier, lockNumber = 1, bestMillis = null, daily = of)
     session.deal(of.lock, of.tier, pinCount = 4, daily = of)
     runCurrent()
+    takeUp(session)
     pickOpen(session, millis)
     runCurrent()
+  }
+
+  /** The wrench is pulled and the plug takes up on the first pin. */
+  private fun takeUp(session: GameSession) {
+    session.start()
+    session.score(LockEvent.TensionBite(heavy = false))
+  }
+
+  @Test
+  fun `a daily lock given up is used up, and opening it after is practice`() = runTest {
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    takeUp(session)
+    runCurrent()
+    assertEquals(true, ui.dailyCounted)
+    session.end()
+    assertEquals(DailyRecord.unopened(20_000L), records.dailies[20_000L])
+
+    playDaily(session, 10_000L)
+    assertEquals(false, ui.dailyCounted)
+    assertNull(ui.bestMillis)
+    assertEquals(DailyRecord.unopened(20_000L), records.dailies[20_000L])
+  }
+
+  @Test
+  fun `a daily lock given up before the plug takes up costs nothing`() = runTest {
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    session.start()
+    runCurrent()
+    session.end()
+    assertTrue(records.dailies.isEmpty())
+
+    playDaily(session, 10_000L)
+    assertEquals(true, ui.dailyCounted)
+  }
+
+  @Test
+  fun `a try the app was closed on is used up`() = runTest {
+    val closed = session()
+    closed.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    takeUp(closed)
+    runCurrent()
+
+    playDaily(session(), 10_000L)
+    assertEquals(false, ui.dailyCounted)
+    assertFalse(records.dailies[20_000L]!!.opened)
+  }
+
+  @Test
+  fun `letting the wrench go and pulling again is the same try`() = runTest {
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    takeUp(session)
+    runCurrent()
+    takeUp(session)
+    pickOpen(session, 10_000L)
+    runCurrent()
+    assertEquals(true, ui.dailyCounted)
+    assertEquals(10_000L, records.dailies[20_000L]!!.millis)
+  }
+
+  @Test
+  fun `a daily lock opened before its claim is kept still counts`() = runTest {
+    val gate = CompletableDeferred<Unit>().also { records.gate = it }
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    takeUp(session)
+    pickOpen(session, 10_000L)
+    runCurrent()
+    gate.complete(Unit)
+    runCurrent()
+    assertEquals(true, ui.dailyCounted)
+    assertEquals(10_000L, records.dailies[20_000L]!!.millis)
+    assertEquals(10_000L, ui.bestMillis)
+  }
+
+  @Test
+  fun `a try dealt before midnight does not use up the next day`() = runTest {
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    takeUp(session)
+    runCurrent()
+    playDaily(session, 10_000L, of = daily.copy(day = 20_001L))
+    assertEquals(true, ui.dailyCounted)
+    assertEquals(10_000L, records.dailies[20_001L]!!.millis)
   }
 
   @Test

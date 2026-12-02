@@ -36,10 +36,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 private val DateWidth = 120.dp
-private val TimeWidth = 72.dp
+private val TimeWidth = 76.dp
 private val RakedWidth = 56.dp
 
-/** Every daily lock that has been opened, the latest first: which lock it was, and how the first open went. */
+/** Every daily lock that has been tried, the latest first: which lock it was, and how the try went. */
 @Composable
 fun DailyHistory(history: List<DailyRecord>, modifier: Modifier = Modifier) {
   val locale = LocalConfiguration.current.locales[0]
@@ -56,8 +56,12 @@ private fun DayRow(record: DailyRecord, date: String) {
   val lock = remember(record.day) { DailyLock.of(record.day) }
   val lockName = stringResource(lock.lock.label)
   val tierName = stringResource(lock.tier.label)
-  val time = formatGameTime(record.millis)
-  val description = stringResource(R.string.cd_history_day, date, lockName, tierName, time, record.stars)
+  val time = record.millis?.let { formatGameTime(it) }
+  val description = if (time != null) {
+    stringResource(R.string.cd_history_day, date, lockName, tierName, time, record.stars)
+  } else {
+    stringResource(R.string.cd_history_given_up, date, lockName, tierName)
+  }
   Row(
     Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
     verticalAlignment = Alignment.CenterVertically,
@@ -78,7 +82,14 @@ private fun DayRow(record: DailyRecord, date: String) {
       style = BenchType.Small,
       color = BenchColors.Dim,
     )
-    Text(time, Modifier.width(TimeWidth), style = BenchType.Readout, color = BenchColors.Text, textAlign = TextAlign.End)
+    Text(
+      time ?: stringResource(R.string.daily_given_up),
+      Modifier.width(TimeWidth),
+      style = BenchType.Readout,
+      color = if (record.opened) BenchColors.Text else BenchColors.Dim,
+      textAlign = TextAlign.End,
+      maxLines = 1,
+    )
     Stars(record.stars)
   }
 }

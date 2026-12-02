@@ -54,6 +54,8 @@
     <string name="game_daily_kept">today %1$s</string>
     <string name="game_daily_counted">This is your time for today.</string>
     <string name="game_daily_practice">Practice. Your time for today is still %1$s.</string>
+    <string name="game_daily_practice_given_up">Practice. You gave up today\'s lock.</string>
+    <string name="game_daily_is_practice">practice</string>
     <string name="game_daily_again">PICK AGAIN</string>
     <string name="game_daily_tap_shackle">Or tap the shackle to pick it again.</string>
     <!-- "3/4 set": a past participle, the same for one pin or four. -->
@@ -74,6 +76,7 @@
     <string name="game_quit">DONE</string>
     <string name="game_give_up_title">GIVE UP THIS LOCK?</string>
     <string name="game_give_up_body">The round will not be scored.</string>
+    <string name="game_give_up_daily_body">That was your one try at today\'s lock. After this it is practice.</string>
     <string name="game_keep_picking">KEEP PICKING</string>
 
     <!-- Start screen -->
@@ -88,7 +91,9 @@
     <string name="setup_daily">DAILY LOCK</string>
     <!-- %1$s is the lock, %2$s the tier. -->
     <string name="setup_daily_lock">%1$s · %2$s</string>
-    <string name="cd_setup_daily">Daily lock: %1$s, %2$s, not opened yet</string>
+    <string name="daily_given_up">given up</string>
+    <string name="cd_setup_daily">Daily lock: %1$s, %2$s, not tried yet</string>
+    <string name="cd_setup_daily_given_up">Daily lock: %1$s, %2$s, given up</string>
     <!-- %3$s is the time, %4$d how many stars. -->
     <string name="cd_setup_daily_kept" tools:ignore="PluralsCandidate">Daily lock: %1$s, %2$s, opened in %3$s, stars %4$d</string>
     <string name="setup_daily_streak">DAILY LOCK · STREAK %1$d</string>
@@ -99,6 +104,7 @@
     <!-- Days running, the most there have been, and how many locks in all. -->
     <string name="history_hint" tools:ignore="PluralsCandidate">Streak %1$d. Longest %2$d. Opened %3$d.</string>
     <string name="history_raked">raked</string>
+    <string name="cd_history_given_up">%1$s: %2$s, %3$s, given up</string>
     <!-- %1$s is the date, %2$s the lock, %3$s the tier, %4$s the time, %5$d how many stars. -->
     <string name="cd_history_day" tools:ignore="PluralsCandidate">%1$s: %2$s, %3$s, opened in %4$s, stars %5$d</string>
     <string name="setup_par">par %1$d s</string>

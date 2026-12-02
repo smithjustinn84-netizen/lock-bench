@@ -34,7 +34,14 @@ class GameSetupViewModelTest {
 
     val dailies = mutableMapOf<Long, DailyRecord>()
     override suspend fun daily(day: Long): DailyRecord? = dailies[day]
-    override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
+    override suspend fun claimDaily(day: Long): Boolean {
+      if (day in dailies) return false
+      dailies[day] = DailyRecord.unopened(day)
+      return true
+    }
+    override suspend fun completeDaily(record: DailyRecord) {
+      if (dailies[record.day]?.opened != true) dailies[record.day] = record
+    }
     override suspend fun dailyHistory(): List<DailyRecord> = dailies.values.sortedByDescending { it.day }
   }
 
@@ -62,6 +69,20 @@ class GameSetupViewModelTest {
     vm.refresh()
     advanceUntilIdle()
     assertEquals(better, vm.board.value?.get(LockModel.Trainer to GameTier.Apprentice))
+  }
+
+  @Test
+  fun `a day given up is in the history and not in the streak`() = runTest(dispatcher) {
+    val records = FakeRecords()
+    records.dailies[19_999L] = DailyRecord(19_999L, 30_000L, stars = 2, raked = false)
+    records.dailies[20_000L] = DailyRecord.unopened(20_000L)
+    val vm = GameSetupViewModel(records) { 20_000L }
+    vm.refresh()
+    advanceUntilIdle()
+    val entry = vm.daily.value!!
+    assertEquals(DailyRecord.unopened(20_000L), entry.kept)
+    assertEquals(2, entry.history.size)
+    assertEquals(DailyStreak(current = 1, longest = 1), entry.streak)
   }
 
   @Test

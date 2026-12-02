@@ -89,7 +89,7 @@ data class GameUiState(
   val unlocked: GameTier? = null,
   /** The lock of the day, when that is what is being picked; [bestMillis] is then its kept time. */
   val daily: DailyLock? = null,
-  /** Once the daily lock is open: whether this open is the one that counts. Set a moment after [result]. */
+  /** Whether this is the day's one try at the daily lock, or practice. Null until the plug takes up, when the try starts. */
   val dailyCounted: Boolean? = null,
   /** The keyway from the solid side while picking; round to the cut side for the reveal. */
   val camera: CameraPreset = CameraPreset.Blind,

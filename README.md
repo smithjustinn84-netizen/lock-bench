@@ -109,9 +109,9 @@ You can rake in a blind round. Once the rake has lifted in a lock, that round is
 
 Each lock climbs on its own. **APPRENTICE** is always open, and two stars on a tier, hooked or raked, open the next one up on that lock. The board edges the next tier to play in brass and says what opens a locked one, and the results card tells you when a round has opened a tier. A tier that already holds a record stays open.
 
-**DAILY LOCK**, at the top of the board, is one lock, tier and binding order for the day, the same on every phone that shares the date. Your first open is your time and stars for the day. Because the order does not change, picking it again is practice and leaves that alone. Any lock or tier can come up, even one you have not opened on the board, and nothing done on it counts towards the board's times, stars or tiers. It changes at midnight; a round dealt before then counts for the day it was dealt. Giving up does not use up the day.
+**DAILY LOCK**, at the top of the board, is one lock, tier and binding order for the day, the same on every phone that shares the date. You get one try that counts, and it starts when the wrench first takes up on the plug. Open it and that is your time and stars for the day. Give it up, or close the app before it opens, and the day is marked as given up. Because the order does not change, anything after that is practice and leaves the day alone. Any lock or tier can come up, even one you have not opened on the board, and nothing done on it counts towards the board's times, stars or tiers. It changes at midnight; a round dealt before then counts for the day it was dealt.
 
-Opening the daily lock on consecutive days builds a streak, shown on its key. Today's counts as soon as it is opened, and a streak lasts until a whole day is missed. **HISTORY** lists every daily lock you have opened, with its time and stars, and your longest streak.
+Opening the daily lock on consecutive days builds a streak, shown on its key. Today's counts as soon as it is opened, and a streak lasts until a whole day is missed. A lock you gave up does not count. **HISTORY** lists every daily lock you have tried, with its time and stars, and your longest streak.
 
 | Tier | What you still get |
 | --- | --- |

@@ -124,7 +124,7 @@ fun GameSetupScreen(
             if (history == null) {
               stringResource(R.string.setup_hint)
             } else {
-              stringResource(R.string.history_hint, history.streak.current, history.streak.longest, history.history.size)
+              stringResource(R.string.history_hint, history.streak.current, history.streak.longest, history.history.count { it.opened })
             },
             style = BenchType.Small,
             color = BenchColors.Dim,
@@ -254,17 +254,18 @@ private fun TierRow(lock: LockModel, tier: GameTier, record: GameRecord, open: B
   }
 }
 
-/** The lock of the day, edged in brass until it has been opened, and then how that went. */
+/** The lock of the day, edged in brass until it has been tried, and then how that went. */
 @Composable
 private fun DailyKey(daily: DailyEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
   val lockName = stringResource(daily.lock.lock.label)
   val tierName = stringResource(daily.lock.tier.label)
   val kept = daily.kept
   val streak = daily.streak.current
-  val opened = if (kept == null) {
-    stringResource(R.string.cd_setup_daily, lockName, tierName)
-  } else {
-    stringResource(R.string.cd_setup_daily_kept, lockName, tierName, formatGameTime(kept.millis), kept.stars)
+  val time = kept?.millis?.let { formatGameTime(it) }
+  val opened = when {
+    kept == null -> stringResource(R.string.cd_setup_daily, lockName, tierName)
+    time == null -> stringResource(R.string.cd_setup_daily_given_up, lockName, tierName)
+    else -> stringResource(R.string.cd_setup_daily_kept, lockName, tierName, time, kept.stars)
   }
   val description = if (streak > 0) stringResource(R.string.cd_setup_daily_streak, opened, streak) else opened
   Row(
@@ -299,7 +300,7 @@ private fun DailyKey(daily: DailyEntry, onClick: () -> Unit, modifier: Modifier 
           color = BenchColors.Dim,
           maxLines = 1,
         )
-        if (kept != null) Text(formatGameTime(kept.millis), style = BenchType.Small, color = BenchColors.Text)
+        if (kept != null) Text(time ?: stringResource(R.string.daily_given_up), style = BenchType.Small, color = BenchColors.Text)
       }
     }
   }

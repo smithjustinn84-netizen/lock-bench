@@ -84,7 +84,14 @@ class LockBenchViewModelTest {
 
     val dailies = mutableMapOf<Long, DailyRecord>()
     override suspend fun daily(day: Long): DailyRecord? = dailies[day]
-    override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
+    override suspend fun claimDaily(day: Long): Boolean {
+      if (day in dailies) return false
+      dailies[day] = DailyRecord.unopened(day)
+      return true
+    }
+    override suspend fun completeDaily(record: DailyRecord) {
+      if (dailies[record.day]?.opened != true) dailies[record.day] = record
+    }
     override suspend fun dailyHistory(): List<DailyRecord> = dailies.values.sortedByDescending { it.day }
   }
 

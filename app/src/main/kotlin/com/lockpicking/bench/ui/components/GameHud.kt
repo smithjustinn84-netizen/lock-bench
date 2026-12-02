@@ -95,6 +95,7 @@ fun GameStatusBlock(
   val tier = stringResource(game.tier.label)
   val details = buildList {
     if (game.tier.showSetCount) add(stringResource(R.string.game_sets, setCount, pinCount))
+    if (game.daily != null && game.dailyCounted == false) add(stringResource(R.string.game_daily_is_practice))
     game.bestMillis?.let {
       add(stringResource(if (game.daily != null) R.string.game_daily_kept else R.string.game_best, formatGameTime(it)))
     }
@@ -172,7 +173,8 @@ private const val MAX_STARS = 3
 /**
  * The payoff once the shackle releases: how it went, and the way on to the next lock. The [daily]
  * lock has no next one, only itself again, and no best to beat: [dailyCounted] says whether this
- * open is the day's, and is null until that is known. [keptMillis] is the day's time.
+ * is the day's one try, and is null until that is known. [keptMillis] is the day's time, or null
+ * if that try was given up.
  */
 @Composable
 fun ResultsCard(
@@ -227,7 +229,7 @@ fun ResultsCard(
       result.previousBestMillis?.takeIf { newBest }?.let {
         Text(stringResource(R.string.game_previous_best, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
       }
-      dailyCounted?.let { DailyLine(it, keptMillis ?: 0L) }
+      dailyCounted?.let { DailyLine(it, keptMillis) }
       if (result.raked && !daily) {
         Text(stringResource(R.string.game_raked), style = BenchType.Small, color = BenchColors.Dim)
       }
@@ -248,14 +250,14 @@ fun ResultsCard(
   }
 }
 
-/** Whether this open of the daily lock is the day's, or practice that leaves [keptMillis] as it was. */
+/** Whether this open of the daily lock is the day's, or practice that leaves [keptMillis], or no time at all, as it was. */
 @Composable
-private fun DailyLine(counted: Boolean, keptMillis: Long) {
+private fun DailyLine(counted: Boolean, keptMillis: Long?) {
   Text(
-    if (counted) {
-      stringResource(R.string.game_daily_counted)
-    } else {
-      stringResource(R.string.game_daily_practice, formatGameTime(keptMillis))
+    when {
+      counted -> stringResource(R.string.game_daily_counted)
+      keptMillis == null -> stringResource(R.string.game_daily_practice_given_up)
+      else -> stringResource(R.string.game_daily_practice, formatGameTime(keptMillis))
     },
     style = BenchType.Small,
     color = if (counted) BenchColors.Brass else BenchColors.Dim,
