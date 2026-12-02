@@ -12,7 +12,9 @@ import com.lockpicking.bench.data.DataStoreBenchPrefs
 import com.lockpicking.bench.data.DataStoreGameRecords
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.data.LockAssetRepository
+import com.lockpicking.bench.data.SystemGameCalendar
 import com.lockpicking.bench.data.SystemGameClock
+import com.lockpicking.bench.domain.game.GameCalendar
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.ui.bench.LockBenchViewModel
 import com.lockpicking.bench.ui.game.GameSetupViewModel
@@ -42,6 +44,7 @@ val appModule = module {
   single<GameRecords> { DataStoreGameRecords(preferencesStore(androidContext(), "game_records")) }
   single<BenchPrefs> { DataStoreBenchPrefs(preferencesStore(androidContext(), "bench_prefs")) }
   single<GameClock> { SystemGameClock }
+  single<GameCalendar> { SystemGameCalendar }
   viewModelOf(::LockBenchViewModel)
   viewModelOf(::GameSetupViewModel)
 }

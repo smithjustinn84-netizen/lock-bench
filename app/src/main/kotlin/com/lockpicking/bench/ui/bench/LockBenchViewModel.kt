@@ -10,6 +10,7 @@ import com.lockpicking.bench.data.LockAssetRepository
 import com.lockpicking.bench.domain.bench.BenchSimulation
 import com.lockpicking.bench.domain.bench.BenchSnapshot
 import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockEvent
@@ -339,20 +340,30 @@ class LockBenchViewModel(
    * Start a game of [tier] on [lock]. The game is on at once; its first lock is dealt as soon
    * as [lock] is on the bench, which is now if it already is.
    */
-  fun onGameStarted(lock: LockModel, tier: GameTier) {
+  fun onGameStarted(lock: LockModel, tier: GameTier) = startGame(lock, tier, daily = null)
+
+  private fun startGame(lock: LockModel, tier: GameTier, daily: DailyLock?) {
     val state = _uiState.value
     if (!state.restored) return
     session.end()
-    _uiState.update { it.copy(game = GameUiState(tier = tier, lockNumber = 1, bestMillis = null), presetResetKey = it.presetResetKey + 1) }
+    _uiState.update {
+      it.copy(
+        game = GameUiState(tier = tier, lockNumber = 1, bestMillis = null, daily = daily),
+        presetResetKey = it.presetResetKey + 1,
+      )
+    }
     if (lock != state.lock) putOnBench(lock) else dealRound()
   }
 
-  /** Relock and deal another lock of the same tier. */
+  /** Start on the lock of the day: a game of its own, with nothing to choose and one order to find. */
+  fun onDailyStarted(daily: DailyLock) = startGame(daily.lock, daily.tier, daily)
+
+  /** Relock and deal another lock of the same tier, or the daily lock again. */
   fun onNextLock() {
     val game = _uiState.value.game ?: return
     _uiState.update {
       it.copy(
-        game = GameUiState(tier = game.tier, lockNumber = game.lockNumber + 1, bestMillis = null),
+        game = GameUiState(tier = game.tier, lockNumber = game.lockNumber + 1, bestMillis = null, daily = game.daily),
         presetResetKey = it.presetResetKey + 1,
       )
     }
@@ -386,8 +397,9 @@ class LockBenchViewModel(
   private fun dealRound() {
     val sim = simulation ?: return
     val state = _uiState.value
-    val tier = state.game?.tier ?: return
-    val round = session.deal(state.lock, tier, sim.geometry.pinCount)
+    val game = state.game ?: return
+    val tier = game.tier
+    val round = session.deal(state.lock, tier, sim.geometry.pinCount, game.daily)
     sim.setExplode(0f)
     sim.setGhost(false)
     sim.deal(round.bindingOrder, tier.seizeAt)

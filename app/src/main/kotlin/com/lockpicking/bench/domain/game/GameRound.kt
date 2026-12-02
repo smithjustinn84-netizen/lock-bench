@@ -39,8 +39,10 @@ class GameRound(
   previousOrder: List<Int>? = null,
   /** Open it inside this, with no mistakes, for three stars. A harder lock gets longer than the tier's own. */
   val parSeconds: Int = tier.parSeconds,
+  /** The order to bind in, for a lock that is not shuffled. */
+  fixedOrder: List<Int>? = null,
 ) {
-  val bindingOrder: List<Int> = shuffle(pinCount, random, previousOrder)
+  val bindingOrder: List<Int> = fixedOrder ?: shuffle(pinCount, random, previousOrder)
 
   private var startedAt = NOT_YET
   private var pausedAt = NOT_YET

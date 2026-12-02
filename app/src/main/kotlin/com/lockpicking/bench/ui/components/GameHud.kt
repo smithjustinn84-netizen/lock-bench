@@ -95,7 +95,9 @@ fun GameStatusBlock(
   val tier = stringResource(game.tier.label)
   val details = buildList {
     if (game.tier.showSetCount) add(stringResource(R.string.game_sets, setCount, pinCount))
-    game.bestMillis?.let { add(stringResource(R.string.game_best, formatGameTime(it))) }
+    game.bestMillis?.let {
+      add(stringResource(if (game.daily != null) R.string.game_daily_kept else R.string.game_best, formatGameTime(it)))
+    }
   }.joinToString("  ·  ")
   val accent = if (finished) BenchColors.Set else BenchColors.Brass
   Row(modifier.height(IntrinsicSize.Min)) {
@@ -114,7 +116,11 @@ fun GameStatusBlock(
           modifier = Modifier.size(14.dp),
         )
         Text(
-          stringResource(R.string.game_title, stringResource(lock.label), tier, game.lockNumber),
+          if (game.daily != null) {
+            stringResource(R.string.game_daily_title, stringResource(lock.label), tier)
+          } else {
+            stringResource(R.string.game_title, stringResource(lock.label), tier, game.lockNumber)
+          },
           style = BenchType.Label,
           color = BenchColors.Dim,
         )
@@ -163,7 +169,11 @@ private const val TIME_ROLL_MILLIS = 900
 private const val STAR_FROM_SCALE = 2.6f
 private const val MAX_STARS = 3
 
-/** The payoff once the shackle releases: how it went, and the way on to the next lock. */
+/**
+ * The payoff once the shackle releases: how it went, and the way on to the next lock. The [daily]
+ * lock has no next one, only itself again, and no best to beat: [dailyCounted] says whether this
+ * open is the day's, and is null until that is known. [keptMillis] is the day's time.
+ */
 @Composable
 fun ResultsCard(
   result: GameResult,
@@ -171,7 +181,11 @@ fun ResultsCard(
   onQuit: () -> Unit,
   modifier: Modifier = Modifier,
   unlocked: GameTier? = null,
+  daily: Boolean = false,
+  dailyCounted: Boolean? = null,
+  keptMillis: Long? = null,
 ) {
+  val newBest = result.newBest && !daily
   val shown = remember { Animatable(0f) }
   LaunchedEffect(result) {
     shown.snapTo(0f)
@@ -196,10 +210,10 @@ fun ResultsCard(
         Text(
           formatGameTime(rolled),
           style = BenchType.Clock,
-          color = if (result.newBest) BenchColors.Brass else BenchColors.Text,
+          color = if (newBest) BenchColors.Brass else BenchColors.Text,
           modifier = Modifier.weight(1f),
         )
-        if (result.newBest) NewBestBadge(Modifier.graphicsLayer { alpha = shown.value })
+        if (newBest) NewBestBadge(Modifier.graphicsLayer { alpha = shown.value })
       }
       Text(
         if (result.mistakes == 0) {
@@ -210,10 +224,11 @@ fun ResultsCard(
         style = BenchType.Readout,
         color = if (result.mistakes == 0) BenchColors.Set else BenchColors.Dim,
       )
-      result.previousBestMillis?.takeIf { result.newBest }?.let {
+      result.previousBestMillis?.takeIf { newBest }?.let {
         Text(stringResource(R.string.game_previous_best, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
       }
-      if (result.raked) {
+      dailyCounted?.let { DailyLine(it, keptMillis ?: 0L) }
+      if (result.raked && !daily) {
         Text(stringResource(R.string.game_raked), style = BenchType.Small, color = BenchColors.Dim)
       }
       if (result.stars < MAX_STARS) {
@@ -221,12 +236,30 @@ fun ResultsCard(
       }
       unlocked?.let { UnlockedLine(it) }
       Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BenchButton(stringResource(R.string.game_next), selected = true, onClick = onNext)
+        BenchButton(stringResource(if (daily) R.string.game_daily_again else R.string.game_next), selected = true, onClick = onNext)
         BenchButton(stringResource(R.string.game_quit), onClick = onQuit)
       }
-      Text(stringResource(R.string.game_tap_shackle), style = BenchType.Small, color = BenchColors.Dim)
+      Text(
+        stringResource(if (daily) R.string.game_daily_tap_shackle else R.string.game_tap_shackle),
+        style = BenchType.Small,
+        color = BenchColors.Dim,
+      )
     }
   }
+}
+
+/** Whether this open of the daily lock is the day's, or practice that leaves [keptMillis] as it was. */
+@Composable
+private fun DailyLine(counted: Boolean, keptMillis: Long) {
+  Text(
+    if (counted) {
+      stringResource(R.string.game_daily_counted)
+    } else {
+      stringResource(R.string.game_daily_practice, formatGameTime(keptMillis))
+    },
+    style = BenchType.Small,
+    color = if (counted) BenchColors.Brass else BenchColors.Dim,
+  )
 }
 
 /** The next tier up has just opened on this lock: its crest and name, in brass. */

@@ -1,6 +1,7 @@
 package com.lockpicking.bench.ui.bench
 
 import com.lockpicking.bench.data.BenchPrefs
+import com.lockpicking.bench.data.DailyRecord
 import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.data.LockAssetRepository
@@ -8,6 +9,7 @@ import com.lockpicking.bench.data.SavedBench
 import com.lockpicking.bench.data.glb.GlbInfo
 import com.lockpicking.bench.domain.bench.Keyway
 import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockEvent
@@ -79,6 +81,10 @@ class LockBenchViewModelTest {
     override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = LockModel.entries
       .flatMap { lock -> GameTier.entries.map { lock to it } }
       .associateWith { GameRecord(best[it], rakeBest[it], stars[it] ?: 0) }
+
+    val dailies = mutableMapOf<Long, DailyRecord>()
+    override suspend fun daily(day: Long): DailyRecord? = dailies[day]
+    override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
   }
 
   private val records = FakeRecords()
@@ -491,6 +497,34 @@ class LockBenchViewModelTest {
     assertEquals(5, state.pinCount)
     assertEquals(7_000L, state.game!!.bestMillis)
     assertEquals(LockModel.Alloy5, prefs.lock)
+  }
+
+  @Test
+  fun `the daily lock is dealt once it is on the bench, and again after it opens`() = runTest(dispatcher) {
+    val daily = DailyLock(day = 20_000L, lock = LockModel.Laminated, tier = GameTier.Apprentice)
+    val vm = viewModel()
+    val trainerScene = startScene(vm)
+    vm.onDailyStarted(daily)
+    assertEquals(LockModel.Laminated, vm.uiState.value.lock)
+    trainerScene.cancel()
+    advanceUntilIdle()
+    startScene(vm)
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    val first = vm.uiState.value.bindingPin
+    vm.onWrenchReleased()
+    play()
+    pickOpenByHand(vm)
+    assertTrue(vm.uiState.value.opened)
+    play()
+    assertEquals(true, vm.uiState.value.game!!.dailyCounted)
+
+    vm.onNextLock()
+    assertEquals(daily, vm.uiState.value.game!!.daily)
+    play()
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    assertEquals(first, vm.uiState.value.bindingPin)
   }
 
   @Test

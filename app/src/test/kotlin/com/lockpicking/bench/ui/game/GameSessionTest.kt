@@ -1,8 +1,10 @@
 package com.lockpicking.bench.ui.game
 
+import com.lockpicking.bench.data.DailyRecord
 import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockEvent
@@ -55,6 +57,13 @@ class GameSessionTest {
     override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = LockModel.entries
       .flatMap { lock -> GameTier.entries.map { lock to it } }
       .associateWith { GameRecord(hook[it], rake[it], stars[it] ?: 0) }
+
+    val dailies = mutableMapOf<Long, DailyRecord>()
+    override suspend fun daily(day: Long): DailyRecord? {
+      gate?.await()
+      return dailies[day]
+    }
+    override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
   }
 
   private val records = FakeRecords()
@@ -320,6 +329,83 @@ class GameSessionTest {
     play(session, LockModel.Trainer, GameTier.Apprentice, mistakes = 3)
     assertEquals(1, ui.result!!.stars)
     assertNull(ui.unlocked)
+  }
+
+  private val daily = DailyLock(day = 20_000L, lock = LockModel.Trainer, tier = GameTier.Journeyman)
+
+  private fun TestScope.playDaily(session: GameSession, millis: Long, of: DailyLock = daily) {
+    ui = GameUiState(tier = of.tier, lockNumber = 1, bestMillis = null, daily = of)
+    session.deal(of.lock, of.tier, pinCount = 4, daily = of)
+    runCurrent()
+    pickOpen(session, millis)
+    runCurrent()
+  }
+
+  @Test
+  fun `the first open of the daily lock counts and later ones are practice`() = runTest {
+    val session = session()
+    playDaily(session, 30_000L)
+    assertEquals(true, ui.dailyCounted)
+    assertEquals(DailyRecord(20_000L, 30_000L, stars = 3, raked = false), records.dailies[20_000L])
+
+    playDaily(session, 10_000L)
+    assertEquals(false, ui.dailyCounted)
+    assertEquals(30_000L, ui.bestMillis)
+    assertEquals(30_000L, records.dailies[20_000L]!!.millis)
+  }
+
+  @Test
+  fun `the daily lock leaves the board alone and opens nothing`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Journeyman] = 50_000L
+    playDaily(session(), 10_000L)
+    assertEquals(mapOf((LockModel.Trainer to GameTier.Journeyman) to 50_000L), records.hook)
+    assertTrue(records.stars.isEmpty())
+    assertNull(ui.unlocked)
+  }
+
+  @Test
+  fun `a raked daily is kept as raked and off the rake board`() = runTest {
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    session.start()
+    session.markRaked()
+    assertTrue(ui.raked)
+    advanceTimeBy(5_000L)
+    session.score(LockEvent.Opened)
+    runCurrent()
+    assertTrue(records.dailies[20_000L]!!.raked)
+    assertTrue(records.rake.isEmpty())
+  }
+
+  @Test
+  fun `the daily order is the day's own, dealt twice running and after any other round`() = runTest {
+    val session = session()
+    val order = daily.bindingOrder(4)
+    repeat(3) { assertEquals(order, session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily).bindingOrder) }
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    assertEquals(order, session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily).bindingOrder)
+  }
+
+  @Test
+  fun `yesterday's time is not shown on today's lock`() = runTest {
+    records.dailies[19_999L] = DailyRecord(19_999L, 8_000L, stars = 3, raked = false)
+    session().deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    runCurrent()
+    assertNull(ui.bestMillis)
+  }
+
+  @Test
+  fun `a daily lock opened before its record is read is still practice`() = runTest {
+    records.dailies[20_000L] = DailyRecord(20_000L, 30_000L, stars = 3, raked = false)
+    val gate = CompletableDeferred<Unit>().also { records.gate = it }
+    val session = session()
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    runCurrent()
+    pickOpen(session, 10_000L)
+    gate.complete(Unit)
+    runCurrent()
+    assertEquals(false, ui.dailyCounted)
+    assertEquals(30_000L, ui.bestMillis)
   }
 
   @Test

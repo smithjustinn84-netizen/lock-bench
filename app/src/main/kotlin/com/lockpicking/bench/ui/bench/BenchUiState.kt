@@ -2,6 +2,7 @@ package com.lockpicking.bench.ui.bench
 
 import com.lockpicking.bench.data.glb.GlbInfo
 import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameResult
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockMechanics
@@ -86,6 +87,10 @@ data class GameUiState(
   val result: GameResult? = null,
   /** The tier this round's stars just opened on this lock, or null. Set a moment after [result]. */
   val unlocked: GameTier? = null,
+  /** The lock of the day, when that is what is being picked; [bestMillis] is then its kept time. */
+  val daily: DailyLock? = null,
+  /** Once the daily lock is open: whether this open is the one that counts. Set a moment after [result]. */
+  val dailyCounted: Boolean? = null,
   /** The keyway from the solid side while picking; round to the cut side for the reveal. */
   val camera: CameraPreset = CameraPreset.Blind,
 )

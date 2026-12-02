@@ -46,7 +46,7 @@ fun LockBenchApp(viewModel: LockBenchViewModel = koinViewModel()) {
 
     screen == AppScreen.Game -> {
       BackHandler(onBack = home)
-      GameSetupRoute(onPlay = viewModel::onGameStarted, onBack = home)
+      GameSetupRoute(onPlay = viewModel::onGameStarted, onDaily = viewModel::onDailyStarted, onBack = home)
     }
 
     else -> HomeScreen(onSandbox = { screen = AppScreen.Sandbox }, onGame = { screen = AppScreen.Game })

@@ -1,9 +1,12 @@
 package com.lockpicking.bench.ui.game
 
+import com.lockpicking.bench.data.DailyRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.data.isOpen
 import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameClock
+import com.lockpicking.bench.domain.game.GameResult
 import com.lockpicking.bench.domain.game.GameRound
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.game.Progression
@@ -35,6 +38,9 @@ class GameSession(
   private var round: GameRound? = null
   private var lock: LockModel = LockModel.Trainer
 
+  /** The day's lock this round is, or null. Its day is the one it was dealt on, however late it opens. */
+  private var daily: DailyLock? = null
+
   /** The time to beat this round, once it has been read: the hook's, or the rake's after [markRaked]. */
   private var best: Long? = null
 
@@ -46,11 +52,20 @@ class GameSession(
 
   /**
    * Deals a lock of [tier] with [pinCount] pins: a new binding order, never the last one again,
-   * and a stopped clock. The best time to beat is read a moment later.
+   * and a stopped clock. The best time to beat is read a moment later. The [daily] lock has an
+   * order of its own, the same every time, and is kept apart from every other round.
    */
-  fun deal(lock: LockModel, tier: GameTier, pinCount: Int): GameRound {
-    val next = GameRound(tier, pinCount, random, previousOrder = round?.bindingOrder, parSeconds = tier.parSecondsOn(lock))
+  fun deal(lock: LockModel, tier: GameTier, pinCount: Int, daily: DailyLock? = null): GameRound {
+    val next = GameRound(
+      tier,
+      pinCount,
+      random,
+      previousOrder = round?.bindingOrder,
+      parSeconds = tier.parSecondsOn(lock),
+      fixedOrder = daily?.bindingOrder(pinCount),
+    )
     this.lock = lock
+    this.daily = daily
     round = next
     best = null
     showBest(next, PickTool.Hook)
@@ -86,6 +101,11 @@ class GameSession(
     val current = round ?: return
     if (current.raked || current.finished) return
     current.markRaked()
+    if (daily != null) {
+      // One time is kept for the day, whichever tool made it.
+      update { it.copy(raked = true) }
+      return
+    }
     best = null
     update { it.copy(raked = true, bestMillis = null) }
     showBest(current, PickTool.Rake)
@@ -101,6 +121,10 @@ class GameSession(
     val before = current.mistakes
     if (!current.onEvent(event, clock.nowMillis())) {
       if (current.mistakes != before) update { it.copy(mistakes = current.mistakes) }
+      return
+    }
+    daily?.let {
+      finishDaily(current, it)
       return
     }
     val pending = bestRead?.takeIf { it.isActive }
@@ -133,19 +157,36 @@ class GameSession(
     }
     if (round !== finished) return
     best = if (result.newBest) result.timeMillis else previousBest
-    val shownBest = best
-    update {
-      // The reveal: round to the cut side, to see what you felt.
-      it.copy(result = result, mistakes = result.mistakes, bestMillis = shownBest, camera = CameraPreset.ShearSide)
+    reveal(result, best)
+  }
+
+  /** Shows [finished]'s result, and keeps it for [daily]'s day if it is the first open of that day's lock. */
+  private fun finishDaily(finished: GameRound, daily: DailyLock) {
+    val result = finished.result(previousBestMillis = best)
+    reveal(result, best)
+    bestRead?.cancel()
+    val record = DailyRecord(daily.day, result.timeMillis, result.stars, result.raked)
+    scope.launch {
+      val counted = records.daily(daily.day) == null
+      val kept = records.saveDaily(record)
+      if (round === finished) update { it.copy(dailyCounted = counted, bestMillis = kept.millis) }
     }
+  }
+
+  private fun reveal(result: GameResult, shownBest: Long?) = update {
+    // Round to the cut side, to see what you felt.
+    it.copy(result = result, mistakes = result.mistakes, bestMillis = shownBest, camera = CameraPreset.ShearSide)
   }
 
   /** Reads the best time for [of] with [tool] and shows it, unless the round has moved on. */
   private fun showBest(of: GameRound, tool: PickTool) {
     val lock = lock
+    val daily = daily
     bestRead = scope.launch {
-      val kept = records.bestMillis(lock, of.tier, tool) ?: return@launch
-      if (round !== of || of.finished || of.raked != (tool == PickTool.Rake)) return@launch
+      val kept = (if (daily != null) records.daily(daily.day)?.millis else records.bestMillis(lock, of.tier, tool)) ?: return@launch
+      // A daily lock has one time, whichever tool made it.
+      val otherTool = daily == null && of.raked != (tool == PickTool.Rake)
+      if (round !== of || of.finished || otherTool) return@launch
       best = kept
       update { it.copy(bestMillis = kept) }
     }

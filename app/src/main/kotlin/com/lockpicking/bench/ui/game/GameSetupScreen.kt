@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +33,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lockpicking.bench.R
 import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.isOpen
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.game.Progression
 import com.lockpicking.bench.domain.game.below
@@ -58,6 +60,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 private const val MAX_STARS = 3
 private val BackWidth = 96.dp
+private val DailyWidth = 300.dp
 private val TierRowHeight = 52.dp
 
 /** How faint a locked tier is drawn. */
@@ -67,14 +70,16 @@ private const val LOCKED_ALPHA = 0.45f
 @Composable
 fun GameSetupRoute(
   onPlay: (LockModel, GameTier) -> Unit,
+  onDaily: (DailyLock) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
   viewModel: GameSetupViewModel = koinViewModel(),
 ) {
   val board by viewModel.board.collectAsStateWithLifecycle()
-  // Every time the screen comes up: the round just played may have beaten something.
-  LaunchedEffect(viewModel) { viewModel.refresh() }
-  GameSetupScreen(board, onPlay, onBack, modifier)
+  val daily by viewModel.daily.collectAsStateWithLifecycle()
+  // Every time the screen comes up: the round just played may have beaten something, or it may be another day.
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+  GameSetupScreen(board, daily, onPlay, onDaily, onBack, modifier)
 }
 
 /**
@@ -85,7 +90,9 @@ fun GameSetupRoute(
 @Composable
 fun GameSetupScreen(
   board: Map<Pair<LockModel, GameTier>, GameRecord>?,
+  daily: DailyEntry?,
   onPlay: (LockModel, GameTier) -> Unit,
+  onDaily: (DailyLock) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -103,6 +110,7 @@ fun GameSetupScreen(
           Text(stringResource(R.string.setup_title), style = BenchType.Headline, color = BenchColors.Text)
           Text(stringResource(R.string.setup_hint), style = BenchType.Small, color = BenchColors.Dim)
         }
+        if (daily != null) DailyKey(daily, onClick = { onDaily(daily.lock) }, Modifier.padding(end = 10.dp).width(DailyWidth))
         Row(Modifier.width(BackWidth)) { BenchButton(stringResource(R.string.control_back), onClick = onBack) }
       }
       Row(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -208,6 +216,49 @@ private fun TierRow(lock: LockModel, tier: GameTier, record: GameRecord, open: B
         record.rakeMillis?.let {
           Text(stringResource(R.string.setup_raked, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
         }
+      }
+    }
+  }
+}
+
+/** The lock of the day, edged in brass until it has been opened, and then how that went. */
+@Composable
+private fun DailyKey(daily: DailyEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  val lockName = stringResource(daily.lock.lock.label)
+  val tierName = stringResource(daily.lock.tier.label)
+  val kept = daily.kept
+  val description = if (kept == null) {
+    stringResource(R.string.cd_setup_daily, lockName, tierName)
+  } else {
+    stringResource(R.string.cd_setup_daily_kept, lockName, tierName, formatGameTime(kept.millis), kept.stars)
+  }
+  Row(
+    modifier
+      .heightIn(min = TierRowHeight)
+      .clip(BenchShapes.Control)
+      .background(if (kept == null) BenchBrushes.BrassWash else BenchBrushes.Key)
+      .border(1.dp, if (kept == null) BenchBrushes.BrassEdge else BenchBrushes.PanelEdge, BenchShapes.Control)
+      .clickable(role = Role.Button, onClick = onClick)
+      .semantics { contentDescription = description }
+      .padding(horizontal = 8.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Image(painterResource(daily.lock.lock.thumbnail), contentDescription = null, modifier = Modifier.size(28.dp))
+    Column(Modifier.weight(1f)) {
+      Row {
+        Text(stringResource(R.string.setup_daily), Modifier.weight(1f), style = BenchType.Button, color = BenchColors.Brass, maxLines = 1)
+        if (kept != null) Stars(kept.stars)
+      }
+      Row {
+        Text(
+          stringResource(R.string.setup_daily_lock, lockName, tierName),
+          Modifier.weight(1f),
+          style = BenchType.Small,
+          color = BenchColors.Dim,
+          maxLines = 1,
+        )
+        if (kept != null) Text(formatGameTime(kept.millis), style = BenchType.Small, color = BenchColors.Text)
       }
     }
   }

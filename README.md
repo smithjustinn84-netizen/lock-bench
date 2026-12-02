@@ -99,7 +99,7 @@ The **WRENCH** zone shows the torque against the marks where a spool or a mushro
 **GAME** on the start screen opens a board of every lock at every tier, with its par, your best time and the most stars you have earned there. Tap an open one to start a blind round on it. The camera holds on the keyway from the lock's solid side, the pick pad shows only the keyway and the chamber mouths, and none of the sandbox's aids are there: no guide, hints, ghost, exploded view or stats. Each lock binds in a freshly shuffled order, so you can't learn the answer, only how to feel for it.
 
 <p align="center">
-  <img src="docs/screenshots/game_board.png" width="49%" alt="The game board: four locks with three tiers each, the next tier to play lit and the tiers still locked dimmed" />
+  <img src="docs/screenshots/game_board.png" width="49%" alt="The game board: the daily lock, and four locks with three tiers each, the next tier to play lit and the tiers still locked dimmed" />
   <img src="docs/screenshots/blind.png" width="49%" alt="A blind Apprentice round on the trainer, seen from the solid side, with only the keyway and chamber mouths on the pick pad" />
 </p>
 
@@ -108,6 +108,8 @@ The clock starts on your first pull of the wrench and stops when the shackle rel
 You can rake in a blind round. Once the rake has lifted in a lock, that round is timed against your other raked rounds on that lock and tier, so a raked Laminated lock cannot wipe out a single-pin record. The results card says when a round was raked.
 
 Each lock climbs on its own. **APPRENTICE** is always open, and two stars on a tier, hooked or raked, open the next one up on that lock. The board edges the next tier to play in brass and says what opens a locked one, and the results card tells you when a round has opened a tier. A tier that already holds a record stays open.
+
+**DAILY LOCK**, at the top of the board, is one lock, tier and binding order for the day, the same on every phone that shares the date. Your first open is your time and stars for the day. Because the order does not change, picking it again is practice and leaves that alone. Any lock or tier can come up, even one you have not opened on the board, and nothing done on it counts towards the board's times, stars or tiers. It changes at midnight; a round dealt before then counts for the day it was dealt. Giving up does not use up the day.
 
 | Tier | What you still get |
 | --- | --- |

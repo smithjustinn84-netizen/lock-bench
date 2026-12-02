@@ -1,8 +1,10 @@
 package com.lockpicking.bench.ui.game
 
+import com.lockpicking.bench.data.DailyRecord
 import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,10 @@ class GameSetupViewModelTest {
     override suspend fun saveBest(lock: LockModel, tier: GameTier, millis: Long, tool: PickTool) = Unit
     override suspend fun saveStars(lock: LockModel, tier: GameTier, stars: Int) = Unit
     override suspend fun board() = kept
+
+    val dailies = mutableMapOf<Long, DailyRecord>()
+    override suspend fun daily(day: Long): DailyRecord? = dailies[day]
+    override suspend fun saveDaily(record: DailyRecord): DailyRecord = dailies.getOrPut(record.day) { record }
   }
 
   @Before
@@ -39,7 +45,7 @@ class GameSetupViewModelTest {
   @Test
   fun `the board is empty until it is read, and read again on every refresh`() = runTest(dispatcher) {
     val records = FakeRecords()
-    val vm = GameSetupViewModel(records)
+    val vm = GameSetupViewModel(records) { 20_000L }
     assertNull(vm.board.value)
 
     val first = GameRecord(hookMillis = 31_000L, stars = 2)
@@ -54,5 +60,22 @@ class GameSetupViewModelTest {
     vm.refresh()
     advanceUntilIdle()
     assertEquals(better, vm.board.value?.get(LockModel.Trainer to GameTier.Apprentice))
+  }
+
+  @Test
+  fun `today's lock is read with the board, and changes at midnight`() = runTest(dispatcher) {
+    var today = 20_000L
+    val records = FakeRecords()
+    val kept = DailyRecord(20_000L, 30_000L, stars = 2, raked = false)
+    records.dailies[20_000L] = kept
+    val vm = GameSetupViewModel(records) { today }
+    vm.refresh()
+    advanceUntilIdle()
+    assertEquals(DailyEntry(DailyLock.of(20_000L), kept), vm.daily.value)
+
+    today++
+    vm.refresh()
+    advanceUntilIdle()
+    assertEquals(DailyEntry(DailyLock.of(20_001L), null), vm.daily.value)
   }
 }

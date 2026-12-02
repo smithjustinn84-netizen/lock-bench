@@ -50,6 +50,12 @@
     <string name="tier_journeyman">JOURNEYMAN</string>
     <string name="tier_master">MASTER</string>
     <string name="game_title">BLIND · %1$s · %2$s · LOCK %3$d</string>
+    <string name="game_daily_title">DAILY · %1$s · %2$s</string>
+    <string name="game_daily_kept">today %1$s</string>
+    <string name="game_daily_counted">This is your time for today.</string>
+    <string name="game_daily_practice">Practice. Your time for today is still %1$s.</string>
+    <string name="game_daily_again">PICK AGAIN</string>
+    <string name="game_daily_tap_shackle">Or tap the shackle to pick it again.</string>
     <!-- "3/4 set": a past participle, the same for one pin or four. -->
     <string name="game_sets" tools:ignore="PluralsCandidate">%1$d/%2$d set</string>
     <plurals name="game_mistakes">
@@ -79,6 +85,12 @@
     <!-- Game setup -->
     <string name="setup_title">PICK A LOCK AND A TIER</string>
     <string name="setup_hint">Three stars: a clean pick under par. Two stars open the next tier.</string>
+    <string name="setup_daily">DAILY LOCK</string>
+    <!-- %1$s is the lock, %2$s the tier. -->
+    <string name="setup_daily_lock">%1$s · %2$s</string>
+    <string name="cd_setup_daily">Daily lock: %1$s, %2$s, not opened yet</string>
+    <!-- %3$s is the time, %4$d how many stars. -->
+    <string name="cd_setup_daily_kept" tools:ignore="PluralsCandidate">Daily lock: %1$s, %2$s, opened in %3$s, stars %4$d</string>
     <string name="setup_par">par %1$d s</string>
     <string name="setup_no_time">no time yet</string>
     <string name="setup_raked">raked %1$s</string>

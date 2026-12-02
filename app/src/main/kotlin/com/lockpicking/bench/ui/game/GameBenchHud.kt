@@ -71,6 +71,9 @@ fun BoxScope.GameOverlays(
     ResultsCard(
       result = result,
       unlocked = game.unlocked,
+      daily = game.daily != null,
+      dailyCounted = game.dailyCounted,
+      keptMillis = game.bestMillis,
       onNext = onNextLock,
       onQuit = onQuit,
       modifier = Modifier
