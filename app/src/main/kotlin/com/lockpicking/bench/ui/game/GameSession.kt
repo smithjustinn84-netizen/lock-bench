@@ -10,6 +10,7 @@ import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.bench.CameraPreset
 import com.lockpicking.bench.ui.bench.GameUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -33,6 +34,9 @@ class GameSession(
 
   /** The time to beat this round, once it has been read: the hook's, or the rake's after [markRaked]. */
   private var best: Long? = null
+
+  /** The read of [best], while it is under way. A lock that opens first reads the record for itself. */
+  private var bestRead: Job? = null
 
   /** The round being played or just finished, or null between games. */
   val current: GameRound? get() = round
@@ -84,7 +88,11 @@ class GameSession(
     showBest(current, PickTool.Rake)
   }
 
-  /** Scores [event]. When it opens the lock the result is shown and the records are kept. */
+  /**
+   * Scores [event]. When it opens the lock the result is shown and the records are kept. If the
+   * best time to beat is still being read, the result waits for it, so a slower open is never
+   * called a new best just because the record was not back yet.
+   */
   fun score(event: LockEvent) {
     val current = round ?: return
     val before = current.mistakes
@@ -92,14 +100,31 @@ class GameSession(
       if (current.mistakes != before) update { it.copy(mistakes = current.mistakes) }
       return
     }
-    val result = current.result(best)
-    val tool = if (current.raked) PickTool.Rake else PickTool.Hook
-    val lock = lock
-    scope.launch {
-      if (result.newBest) records.saveBest(lock, current.tier, result.timeMillis, tool)
-      records.saveStars(lock, current.tier, result.stars)
+    val pending = bestRead?.takeIf { it.isActive }
+    if (pending == null) {
+      finish(current, lock, best)
+    } else {
+      // Read the record this round is scored against here, where nothing dealt since can change it.
+      pending.cancel()
+      val opened = lock
+      val tool = if (current.raked) PickTool.Rake else PickTool.Hook
+      scope.launch { finish(current, opened, records.bestMillis(opened, current.tier, tool)) }
     }
-    if (result.newBest) best = result.timeMillis
+  }
+
+  /**
+   * Scores [finished] against [previousBest], keeps its records on [lock], and shows its result
+   * unless another round has been dealt since.
+   */
+  private fun finish(finished: GameRound, lock: LockModel, previousBest: Long?) {
+    val result = finished.result(previousBest)
+    val tool = if (finished.raked) PickTool.Rake else PickTool.Hook
+    scope.launch {
+      if (result.newBest) records.saveBest(lock, finished.tier, result.timeMillis, tool)
+      records.saveStars(lock, finished.tier, result.stars)
+    }
+    if (round !== finished) return
+    best = if (result.newBest) result.timeMillis else previousBest
     val shownBest = best
     update {
       // The reveal: round to the cut side, to see what you felt.
@@ -110,7 +135,7 @@ class GameSession(
   /** Reads the best time for [of] with [tool] and shows it, unless the round has moved on. */
   private fun showBest(of: GameRound, tool: PickTool) {
     val lock = lock
-    scope.launch {
+    bestRead = scope.launch {
       val kept = records.bestMillis(lock, of.tier, tool) ?: return@launch
       if (round !== of || of.finished || of.raked != (tool == PickTool.Rake)) return@launch
       best = kept

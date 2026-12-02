@@ -1,0 +1,291 @@
+package com.lockpicking.bench.ui.game
+
+import com.lockpicking.bench.data.GameRecord
+import com.lockpicking.bench.data.GameRecords
+import com.lockpicking.bench.domain.bench.PickTool
+import com.lockpicking.bench.domain.game.GameClock
+import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.lock.LockEvent
+import com.lockpicking.bench.domain.model.LockModel
+import com.lockpicking.bench.ui.bench.CameraPreset
+import com.lockpicking.bench.ui.bench.GameUiState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+/**
+ * The game's rules on their own, without the bench. Records can be made to hold their reads,
+ * to play out a lock that opens, or a round that moves on, before its best time is back.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class GameSessionTest {
+  private class FakeRecords : GameRecords {
+    val hook = mutableMapOf<Pair<LockModel, GameTier>, Long>()
+    val rake = mutableMapOf<Pair<LockModel, GameTier>, Long>()
+    val stars = mutableMapOf<Pair<LockModel, GameTier>, Int>()
+
+    /** While set, every read waits for it. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    private fun times(tool: PickTool) = if (tool == PickTool.Rake) rake else hook
+
+    override suspend fun bestMillis(lock: LockModel, tier: GameTier, tool: PickTool): Long? {
+      gate?.await()
+      return times(tool)[lock to tier]
+    }
+
+    override suspend fun saveBest(lock: LockModel, tier: GameTier, millis: Long, tool: PickTool) {
+      val kept = times(tool)[lock to tier]
+      if (kept == null || millis < kept) times(tool)[lock to tier] = millis
+    }
+
+    override suspend fun saveStars(lock: LockModel, tier: GameTier, stars: Int) {
+      this.stars[lock to tier] = maxOf(stars, this.stars[lock to tier] ?: 0)
+    }
+
+    override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = error("the session never reads the board")
+  }
+
+  private val records = FakeRecords()
+
+  /** What the HUD shows, as the session's updates leave it. */
+  private var ui = GameUiState(tier = GameTier.Apprentice, lockNumber = 1, bestMillis = null)
+
+  private fun TestScope.session() = GameSession(
+    records = records,
+    clock = GameClock { testScheduler.currentTime },
+    scope = backgroundScope,
+    random = Random(7),
+    update = { transform -> ui = transform(ui) },
+  )
+
+  /** Starts the clock, lets [millis] pass, and opens the lock. */
+  private fun TestScope.pickOpen(session: GameSession, millis: Long) {
+    session.start()
+    advanceTimeBy(millis)
+    session.score(LockEvent.Opened)
+  }
+
+  @Test
+  fun `a round shows the best time kept for its lock and tier`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Journeyman] = 40_000L
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    session().deal(LockModel.Trainer, GameTier.Journeyman, pinCount = 4)
+    runCurrent()
+    assertEquals(40_000L, ui.bestMillis)
+  }
+
+  @Test
+  fun `a slower open keeps the old best and still earns its stars`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    pickOpen(session, 30_000L)
+    runCurrent()
+
+    val result = ui.result!!
+    assertEquals(30_000L, result.timeMillis)
+    assertEquals(20_000L, result.previousBestMillis)
+    assertFalse(result.newBest)
+    assertEquals(3, result.stars)
+    assertEquals(20_000L, ui.bestMillis)
+    assertEquals(CameraPreset.ShearSide, ui.camera)
+    assertEquals(20_000L, records.hook[LockModel.Trainer to GameTier.Apprentice])
+    assertEquals(3, records.stars[LockModel.Trainer to GameTier.Apprentice])
+  }
+
+  @Test
+  fun `a faster open is kept as the new best`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    pickOpen(session, 12_000L)
+    runCurrent()
+
+    assertTrue(ui.result!!.newBest)
+    assertEquals(12_000L, ui.bestMillis)
+    assertEquals(12_000L, records.hook[LockModel.Trainer to GameTier.Apprentice])
+  }
+
+  @Test
+  fun `a lock that opens before its best time is read is still scored against it`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    val gate = CompletableDeferred<Unit>().also { records.gate = it }
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    pickOpen(session, 30_000L)
+    gate.complete(Unit)
+    runCurrent()
+
+    val result = ui.result!!
+    assertEquals(20_000L, result.previousBestMillis)
+    assertFalse("a slower open is not a new best", result.newBest)
+    assertEquals(20_000L, ui.bestMillis)
+  }
+
+  @Test
+  fun `a round dealt while the last one's result is pending keeps its own best`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    records.hook[LockModel.Laminated to GameTier.Master] = 50_000L
+    val gate = CompletableDeferred<Unit>().also { records.gate = it }
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    pickOpen(session, 15_000L)
+    session.deal(LockModel.Laminated, GameTier.Master, pinCount = 4)
+    ui = ui.copy(tier = GameTier.Master, result = null)
+    gate.complete(Unit)
+    runCurrent()
+
+    // The trainer's faster time is kept on the trainer; the new round shows only its own record.
+    assertEquals(15_000L, records.hook[LockModel.Trainer to GameTier.Apprentice])
+    assertEquals(50_000L, records.hook[LockModel.Laminated to GameTier.Master])
+    assertNull(ui.result)
+    assertEquals(50_000L, ui.bestMillis)
+  }
+
+  @Test
+  fun `a best time read for the last round is not shown on the next`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    val gate = CompletableDeferred<Unit>().also { records.gate = it }
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    // The player moves up a tier before the first read is back. That tier has no record.
+    session.deal(LockModel.Trainer, GameTier.Master, pinCount = 4)
+    gate.complete(Unit)
+    runCurrent()
+
+    assertNull(ui.bestMillis)
+  }
+
+  @Test
+  fun `raking while the hook time is being read shows only the rake time`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    records.rake[LockModel.Trainer to GameTier.Apprentice] = 8_000L
+    val gate = CompletableDeferred<Unit>().also { records.gate = it }
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    session.start()
+    session.markRaked()
+    assertTrue(ui.raked)
+    gate.complete(Unit)
+    runCurrent()
+
+    assertEquals(8_000L, ui.bestMillis)
+  }
+
+  @Test
+  fun `a raked open is kept as a rake time and leaves the hook time alone`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Apprentice] = 20_000L
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+
+    session.start()
+    session.markRaked()
+    runCurrent()
+    advanceTimeBy(5_000L)
+    session.score(LockEvent.Opened)
+    runCurrent()
+
+    assertTrue(ui.result!!.raked)
+    assertEquals(5_000L, records.rake[LockModel.Trainer to GameTier.Apprentice])
+    assertEquals(20_000L, records.hook[LockModel.Trainer to GameTier.Apprentice])
+  }
+
+  @Test
+  fun `the rake cannot turn a finished round into a rake round`() = runTest {
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+    pickOpen(session, 10_000L)
+    runCurrent()
+
+    session.markRaked()
+    runCurrent()
+
+    assertFalse(ui.raked)
+    assertFalse(session.current!!.raked)
+    assertEquals(10_000L, ui.bestMillis)
+  }
+
+  @Test
+  fun `mistakes are counted as they happen and cost stars`() = runTest {
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+    session.start()
+
+    session.score(LockEvent.PinOverset(pin = 1))
+    session.score(LockEvent.TensionBite(heavy = false))
+    session.score(LockEvent.TensionBite(heavy = true))
+    session.score(LockEvent.Dropped)
+    assertEquals(3, ui.mistakes)
+
+    session.score(LockEvent.Opened)
+    runCurrent()
+    assertEquals(1, ui.result!!.stars)
+    assertEquals(1, records.stars[LockModel.Trainer to GameTier.Apprentice])
+  }
+
+  @Test
+  fun `nothing is scored once the lock is open or the game is over`() = runTest {
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    runCurrent()
+    pickOpen(session, 10_000L)
+    runCurrent()
+
+    session.score(LockEvent.Dropped)
+    assertEquals(0, ui.mistakes)
+
+    session.end()
+    assertNull(session.current)
+    session.score(LockEvent.Dropped)
+    assertEquals(0, ui.mistakes)
+    assertEquals(0L, session.elapsedMillis())
+  }
+
+  @Test
+  fun `the clock waits for the first pull and stops while paused`() = runTest {
+    val session = session()
+    session.deal(LockModel.Trainer, GameTier.Apprentice, pinCount = 4)
+    advanceTimeBy(3_000L)
+    assertEquals(0L, session.elapsedMillis())
+
+    session.start()
+    advanceTimeBy(2_000L)
+    session.pause()
+    advanceTimeBy(60_000L)
+    session.resume()
+    advanceTimeBy(1_000L)
+    assertEquals(3_000L, session.elapsedMillis())
+  }
+
+  @Test
+  fun `each lock sets its own par`() = runTest {
+    val session = session()
+    val round = session.deal(LockModel.Laminated, GameTier.Apprentice, pinCount = 4)
+    assertEquals(GameTier.Apprentice.parSecondsOn(LockModel.Laminated), round.parSeconds)
+  }
+}
