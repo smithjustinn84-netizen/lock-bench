@@ -17,6 +17,12 @@ private val TENSION_ZONE = By.descStartsWith("Tension zone")
 // The start screen's sandbox card: its title (home_sandbox) opens the card's merged text.
 private val SANDBOX_CARD = By.textStartsWith("SANDBOX")
 
+// The start screen's game card: its title (home_game) opens the card's merged text.
+private val GAME_CARD = By.textStartsWith("GAME")
+
+// An open tier on the setup board: cd_setup_play. A locked tier's description does not start so.
+private val OPEN_TIER = By.descStartsWith("Play ")
+
 private const val BENCH_TIMEOUT_MS = 15_000L
 
 // A swipe is ~5 ms a step: these are deliberate thumb strokes, not flings.
@@ -37,6 +43,21 @@ internal fun MacrobenchmarkScope.waitForBench() {
   check(device.wait(Until.hasObject(SANDBOX_CARD), BENCH_TIMEOUT_MS)) { "The start screen never drew its sandbox card" }
   device.findObject(SANDBOX_CARD).click()
   check(device.wait(Until.hasObject(PICK_PAD), BENCH_TIMEOUT_MS)) { "The bench never drew its pick pad" }
+  device.waitForIdle()
+}
+
+/**
+ * Cold start into the game instead: the start screen, then the setup board with every lock and
+ * tier read back from the records, then the first open tier, which deals a blind lock at the
+ * bench. Waits for the pick pad, as [waitForBench] does.
+ */
+internal fun MacrobenchmarkScope.waitForGame() {
+  check(device.wait(Until.hasObject(GAME_CARD), BENCH_TIMEOUT_MS)) { "The start screen never drew its game card" }
+  device.findObject(GAME_CARD).click()
+  check(device.wait(Until.hasObject(OPEN_TIER), BENCH_TIMEOUT_MS)) { "The setup board never drew an open tier" }
+  device.waitForIdle()
+  device.findObject(OPEN_TIER).click()
+  check(device.wait(Until.hasObject(PICK_PAD), BENCH_TIMEOUT_MS)) { "The game never drew its pick pad" }
   device.waitForIdle()
 }
 

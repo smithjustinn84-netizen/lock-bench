@@ -6,10 +6,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+// Enough for the journeys here: the rule's own cap of 15 rounds can take ten minutes a journey.
+private const val MAX_ITERATIONS = 5
+
 /**
- * Records the code the two journeys run into the app's baseline profile.
+ * Records the code the journeys run into the app's baseline profile.
  *
- * `./gradlew :app:generateReleaseBaselineProfile` runs this on a connected device (API 33+, or
+ * `./gradlew :app:generateBaselineProfile` runs this on a connected device (API 33+, or
  * a rooted one such as a userdebug emulator) and writes the result to
  * `app/src/main/generated/baselineProfiles/`.
  */
@@ -19,17 +22,25 @@ class BaselineProfileGenerator {
   val rule = BaselineProfileRule()
 
   @Test
-  fun coldStart() = rule.collect(packageName = TARGET_PACKAGE, includeInStartupProfile = true) {
+  fun coldStart() = rule.collect(packageName = TARGET_PACKAGE, maxIterations = MAX_ITERATIONS, includeInStartupProfile = true) {
     pressHome()
     startActivityAndWait()
     waitForBench()
   }
 
   @Test
-  fun picking() = rule.collect(packageName = TARGET_PACKAGE) {
+  fun picking() = rule.collect(packageName = TARGET_PACKAGE, maxIterations = MAX_ITERATIONS) {
     pressHome()
     startActivityAndWait()
     waitForBench()
+    pickTheLock()
+  }
+
+  @Test
+  fun game() = rule.collect(packageName = TARGET_PACKAGE, maxIterations = MAX_ITERATIONS) {
+    pressHome()
+    startActivityAndWait()
+    waitForGame()
     pickTheLock()
   }
 }
