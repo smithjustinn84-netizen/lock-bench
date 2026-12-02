@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -36,7 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lockpicking.bench.R
 import com.lockpicking.bench.data.GameRecord
+import com.lockpicking.bench.data.isOpen
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.game.Progression
+import com.lockpicking.bench.domain.game.below
 import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.components.BenchButton
 import com.lockpicking.bench.ui.components.Panel
@@ -56,6 +60,9 @@ private const val MAX_STARS = 3
 private val BackWidth = 96.dp
 private val TierRowHeight = 52.dp
 
+/** How faint a locked tier is drawn. */
+private const val LOCKED_ALPHA = 0.45f
+
 /** The game's setup screen, wired to the records it shows. */
 @Composable
 fun GameSetupRoute(
@@ -72,11 +79,12 @@ fun GameSetupRoute(
 
 /**
  * Before a game: every lock at every tier, with its par and what has been done on it so far.
- * Tapping one starts a game there.
+ * Tapping an open tier starts a game there; a locked one says what opens it. Until [board] has
+ * been read the locks show without their tiers, so nothing flashes locked.
  */
 @Composable
 fun GameSetupScreen(
-  board: Map<Pair<LockModel, GameTier>, GameRecord>,
+  board: Map<Pair<LockModel, GameTier>, GameRecord>?,
   onPlay: (LockModel, GameTier) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
@@ -106,11 +114,11 @@ fun GameSetupScreen(
   }
 }
 
-/** One lock and its three tiers. */
+/** One lock and its three tiers, the one to play next marked out. */
 @Composable
 private fun LockColumn(
   lock: LockModel,
-  board: Map<Pair<LockModel, GameTier>, GameRecord>,
+  board: Map<Pair<LockModel, GameTier>, GameRecord>?,
   onPlay: (LockModel, GameTier) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -125,26 +133,43 @@ private fun LockColumn(
         )
         Text(stringResource(lock.label), style = BenchType.Headline, color = BenchColors.Brass)
       }
-      GameTier.entries.forEach { tier ->
-        TierRow(lock, tier, board[lock to tier] ?: GameRecord()) { onPlay(lock, tier) }
+      if (board != null) {
+        // Where the climb is: the lowest open tier that has not earned every star yet.
+        val next = GameTier.entries.firstOrNull { board.isOpen(lock, it) && (board[lock to it]?.stars ?: 0) < MAX_STARS }
+        GameTier.entries.forEach { tier ->
+          TierRow(lock, tier, board[lock to tier] ?: GameRecord(), open = board.isOpen(lock, tier), next = tier == next) {
+            onPlay(lock, tier)
+          }
+        }
       }
     }
   }
 }
 
-/** One tier of one lock: its par, the stars and times kept for it, and the way into a game there. */
+/**
+ * One tier of one lock: its par, the stars and times kept for it, and the way into a game there.
+ * A locked tier cannot be played and says what opens it instead. The [next] one to play is edged
+ * in brass.
+ */
 @Composable
-private fun TierRow(lock: LockModel, tier: GameTier, record: GameRecord, onClick: () -> Unit) {
+private fun TierRow(lock: LockModel, tier: GameTier, record: GameRecord, open: Boolean, next: Boolean, onClick: () -> Unit) {
   val tierName = stringResource(tier.label)
-  val description = stringResource(R.string.cd_setup_play, stringResource(lock.label), tierName)
+  val lockName = stringResource(lock.label)
+  val below = tier.below
+  val description = if (open || below == null) {
+    stringResource(R.string.cd_setup_play, lockName, tierName)
+  } else {
+    stringResource(R.string.cd_setup_locked, lockName, tierName, Progression.UNLOCK_STARS, stringResource(below.label))
+  }
   Row(
     Modifier
       .fillMaxWidth()
       .heightIn(min = TierRowHeight)
+      .alpha(if (open) 1f else LOCKED_ALPHA)
       .clip(BenchShapes.Control)
-      .background(BenchBrushes.Key)
-      .border(1.dp, BenchBrushes.PanelEdge, BenchShapes.Control)
-      .clickable(role = Role.Button, onClick = onClick)
+      .background(if (next) BenchBrushes.BrassWash else BenchBrushes.Key)
+      .border(1.dp, if (next) BenchBrushes.BrassEdge else BenchBrushes.PanelEdge, BenchShapes.Control)
+      .then(if (open) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
       .semantics { contentDescription = description }
       .padding(horizontal = 10.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -155,19 +180,33 @@ private fun TierRow(lock: LockModel, tier: GameTier, record: GameRecord, onClick
       Text(tierName, style = BenchType.Button, color = BenchColors.Text)
       Text(stringResource(R.string.setup_par, tier.parSecondsOn(lock)), style = BenchType.Small, color = BenchColors.Dim)
     }
-    Column(horizontalAlignment = Alignment.End) {
-      Row {
-        Text("★".repeat(record.stars), style = BenchType.Button, color = BenchColors.Brass)
-        Text("☆".repeat(MAX_STARS - record.stars), style = BenchType.Button, color = BenchColors.Dim)
-      }
+    if (!open && below != null) {
       Text(
-        record.hookMillis?.let { formatGameTime(it) } ?: stringResource(R.string.setup_no_time),
+        stringResource(R.string.setup_locked, Progression.UNLOCK_STARS, stringResource(below.label)),
         style = BenchType.Small,
-        color = if (record.hookMillis != null) BenchColors.Text else BenchColors.Dim,
+        color = BenchColors.Dim,
       )
-      record.rakeMillis?.let {
-        Text(stringResource(R.string.setup_raked, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
-      }
+    } else {
+      Kept(record)
+    }
+  }
+}
+
+/** The stars and best times kept for one tier of one lock. */
+@Composable
+private fun Kept(record: GameRecord) {
+  Column(horizontalAlignment = Alignment.End) {
+    Row {
+      Text("★".repeat(record.stars), style = BenchType.Button, color = BenchColors.Brass)
+      Text("☆".repeat(MAX_STARS - record.stars), style = BenchType.Button, color = BenchColors.Dim)
+    }
+    Text(
+      record.hookMillis?.let { formatGameTime(it) } ?: stringResource(R.string.setup_no_time),
+      style = BenchType.Small,
+      color = if (record.hookMillis != null) BenchColors.Text else BenchColors.Dim,
+    )
+    record.rakeMillis?.let {
+      Text(stringResource(R.string.setup_raked, formatGameTime(it)), style = BenchType.Small, color = BenchColors.Dim)
     }
   }
 }

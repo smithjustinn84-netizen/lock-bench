@@ -14,7 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -40,19 +40,19 @@ class GameSetupViewModelTest {
   fun `the board is empty until it is read, and read again on every refresh`() = runTest(dispatcher) {
     val records = FakeRecords()
     val vm = GameSetupViewModel(records)
-    assertTrue(vm.board.value.isEmpty())
+    assertNull(vm.board.value)
 
     val first = GameRecord(hookMillis = 31_000L, stars = 2)
     records.kept = mapOf((LockModel.Trainer to GameTier.Apprentice) to first)
     vm.refresh()
     advanceUntilIdle()
-    assertEquals(first, vm.board.value[LockModel.Trainer to GameTier.Apprentice])
+    assertEquals(first, vm.board.value?.get(LockModel.Trainer to GameTier.Apprentice))
 
     // A round was played in between: the screen comes back up and shows what it kept.
     val better = first.copy(hookMillis = 24_000L, rakeMillis = 9_000L, stars = 3)
     records.kept = mapOf((LockModel.Trainer to GameTier.Apprentice) to better)
     vm.refresh()
     advanceUntilIdle()
-    assertEquals(better, vm.board.value[LockModel.Trainer to GameTier.Apprentice])
+    assertEquals(better, vm.board.value?.get(LockModel.Trainer to GameTier.Apprentice))
   }
 }

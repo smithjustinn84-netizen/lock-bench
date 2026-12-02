@@ -76,7 +76,9 @@ class LockBenchViewModelTest {
     override suspend fun saveStars(lock: LockModel, tier: GameTier, stars: Int) {
       this.stars[lock to tier] = maxOf(stars, this.stars[lock to tier] ?: 0)
     }
-    override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = error("the bench never reads the board")
+    override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = LockModel.entries
+      .flatMap { lock -> GameTier.entries.map { lock to it } }
+      .associateWith { GameRecord(best[it], rakeBest[it], stars[it] ?: 0) }
   }
 
   private val records = FakeRecords()

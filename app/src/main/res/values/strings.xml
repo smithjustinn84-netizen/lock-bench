@@ -78,12 +78,18 @@
 
     <!-- Game setup -->
     <string name="setup_title">PICK A LOCK AND A TIER</string>
-    <string name="setup_hint">Three stars: a clean pick under par.</string>
+    <string name="setup_hint">Three stars: a clean pick under par. Two stars open the next tier.</string>
     <string name="setup_par">par %1$d s</string>
     <string name="setup_no_time">no time yet</string>
     <string name="setup_raked">raked %1$s</string>
     <!-- %1$s is the lock, %2$s the tier. -->
     <string name="cd_setup_play">Play %1$s, %2$s</string>
+    <!-- %1$d is how many stars it takes, %2$s the tier below. -->
+    <string name="setup_locked">%1$d★ on %2$s</string>
+    <!-- %1$s is the lock, %2$s the tier, %3$d how many stars, %4$s the tier below. -->
+    <string name="cd_setup_locked">%1$s, %2$s, locked: earn %3$d stars on %4$s</string>
+    <!-- %1$s is the tier just opened, already upper case. -->
+    <string name="game_unlocked">%1$s UNLOCKED</string>
     <string name="game_raked">Raked. Timed against your other raked rounds.</string>
     <string name="game_tap_shackle">Or tap the shackle for the next lock.</string>
 

@@ -52,7 +52,9 @@ class GameSessionTest {
       this.stars[lock to tier] = maxOf(stars, this.stars[lock to tier] ?: 0)
     }
 
-    override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = error("the session never reads the board")
+    override suspend fun board(): Map<Pair<LockModel, GameTier>, GameRecord> = LockModel.entries
+      .flatMap { lock -> GameTier.entries.map { lock to it } }
+      .associateWith { GameRecord(hook[it], rake[it], stars[it] ?: 0) }
   }
 
   private val records = FakeRecords()
@@ -287,5 +289,55 @@ class GameSessionTest {
     val session = session()
     val round = session.deal(LockModel.Laminated, GameTier.Apprentice, pinCount = 4)
     assertEquals(GameTier.Apprentice.parSecondsOn(LockModel.Laminated), round.parSeconds)
+  }
+
+  /** Deals [tier] on [lock], makes [mistakes] drops, and opens it after ten seconds. */
+  private fun TestScope.play(session: GameSession, lock: LockModel, tier: GameTier, mistakes: Int) {
+    session.deal(lock, tier, pinCount = 4)
+    runCurrent()
+    session.start()
+    repeat(mistakes) { session.score(LockEvent.Dropped) }
+    advanceTimeBy(10_000L)
+    session.score(LockEvent.Opened)
+    runCurrent()
+  }
+
+  @Test
+  fun `two stars on apprentice announce journeyman, once`() = runTest {
+    val session = session()
+    play(session, LockModel.Trainer, GameTier.Apprentice, mistakes = 1)
+    assertEquals(2, ui.result!!.stars)
+    assertEquals(GameTier.Journeyman, ui.unlocked)
+
+    ui = GameUiState(tier = GameTier.Apprentice, lockNumber = 2, bestMillis = null)
+    play(session, LockModel.Trainer, GameTier.Apprentice, mistakes = 0)
+    assertNull(ui.unlocked)
+  }
+
+  @Test
+  fun `one star opens nothing`() = runTest {
+    val session = session()
+    play(session, LockModel.Trainer, GameTier.Apprentice, mistakes = 3)
+    assertEquals(1, ui.result!!.stars)
+    assertNull(ui.unlocked)
+  }
+
+  @Test
+  fun `a tier played before stars were kept is not announced`() = runTest {
+    records.hook[LockModel.Trainer to GameTier.Journeyman] = 70_000L
+    val session = session()
+    play(session, LockModel.Trainer, GameTier.Apprentice, mistakes = 0)
+    assertNull(ui.unlocked)
+  }
+
+  @Test
+  fun `journeyman opens master, and master opens nothing`() = runTest {
+    val session = session()
+    play(session, LockModel.Alloy5, GameTier.Journeyman, mistakes = 0)
+    assertEquals(GameTier.Master, ui.unlocked)
+
+    ui = GameUiState(tier = GameTier.Master, lockNumber = 1, bestMillis = null)
+    play(session, LockModel.Alloy5, GameTier.Master, mistakes = 0)
+    assertNull(ui.unlocked)
   }
 }

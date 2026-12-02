@@ -70,6 +70,7 @@ fun BoxScope.GameOverlays(
   if (result != null) {
     ResultsCard(
       result = result,
+      unlocked = game.unlocked,
       onNext = onNextLock,
       onQuit = onQuit,
       modifier = Modifier

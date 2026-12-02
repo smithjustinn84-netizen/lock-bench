@@ -84,6 +84,8 @@ data class GameUiState(
   val raked: Boolean = false,
   /** Set once the lock opens. */
   val result: GameResult? = null,
+  /** The tier this round's stars just opened on this lock, or null. Set a moment after [result]. */
+  val unlocked: GameTier? = null,
   /** The keyway from the solid side while picking; round to the cut side for the reveal. */
   val camera: CameraPreset = CameraPreset.Blind,
 )

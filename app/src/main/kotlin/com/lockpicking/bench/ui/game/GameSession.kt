@@ -1,10 +1,13 @@
 package com.lockpicking.bench.ui.game
 
 import com.lockpicking.bench.data.GameRecords
+import com.lockpicking.bench.data.isOpen
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameRound
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.game.Progression
+import com.lockpicking.bench.domain.game.above
 import com.lockpicking.bench.domain.lock.LockEvent
 import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.bench.CameraPreset
@@ -114,14 +117,19 @@ class GameSession(
 
   /**
    * Scores [finished] against [previousBest], keeps its records on [lock], and shows its result
-   * unless another round has been dealt since.
+   * unless another round has been dealt since. If its stars open the next tier on [lock], that
+   * is shown as well, once the records say it was not open already.
    */
   private fun finish(finished: GameRound, lock: LockModel, previousBest: Long?) {
     val result = finished.result(previousBest)
     val tool = if (finished.raked) PickTool.Rake else PickTool.Hook
     scope.launch {
+      // Read before anything is saved: what was open is what the setup board showed.
+      val above = finished.tier.above
+      val opens = above != null && result.stars >= Progression.UNLOCK_STARS && !records.board().isOpen(lock, above)
       if (result.newBest) records.saveBest(lock, finished.tier, result.timeMillis, tool)
       records.saveStars(lock, finished.tier, result.stars)
+      if (opens && round === finished) update { it.copy(unlocked = above) }
     }
     if (round !== finished) return
     best = if (result.newBest) result.timeMillis else previousBest

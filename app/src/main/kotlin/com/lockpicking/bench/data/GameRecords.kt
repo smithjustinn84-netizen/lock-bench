@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.game.Progression
 import com.lockpicking.bench.domain.model.LockModel
 import kotlinx.coroutines.flow.first
 
@@ -20,6 +21,17 @@ data class GameRecord(
   val rakeMillis: Long? = null,
   /** The most stars a round has earned, 0 if none has been finished since stars were kept. */
   val stars: Int = 0,
+) {
+  /** Anything at all is kept: a time with either tool, or stars. */
+  val played: Boolean get() = hookMillis != null || rakeMillis != null || stars > 0
+}
+
+/** Whether [tier] on [lock] can be played, by what this board keeps. See [Progression.isOpen]. */
+fun Map<Pair<LockModel, GameTier>, GameRecord>.isOpen(lock: LockModel, tier: GameTier): Boolean = Progression.isOpen(
+  lock,
+  tier,
+  stars = { l, t -> this[l to t]?.stars ?: 0 },
+  played = { l, t -> this[l to t]?.played == true },
 )
 
 /**

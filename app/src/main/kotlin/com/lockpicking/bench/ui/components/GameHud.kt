@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lockpicking.bench.R
 import com.lockpicking.bench.domain.game.GameResult
+import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.bench.GameUiState
 import com.lockpicking.bench.ui.theme.BenchBrushes
@@ -164,7 +165,13 @@ private const val MAX_STARS = 3
 
 /** The payoff once the shackle releases: how it went, and the way on to the next lock. */
 @Composable
-fun ResultsCard(result: GameResult, onNext: () -> Unit, onQuit: () -> Unit, modifier: Modifier = Modifier) {
+fun ResultsCard(
+  result: GameResult,
+  onNext: () -> Unit,
+  onQuit: () -> Unit,
+  modifier: Modifier = Modifier,
+  unlocked: GameTier? = null,
+) {
   val shown = remember { Animatable(0f) }
   LaunchedEffect(result) {
     shown.snapTo(0f)
@@ -212,12 +219,26 @@ fun ResultsCard(result: GameResult, onNext: () -> Unit, onQuit: () -> Unit, modi
       if (result.stars < MAX_STARS) {
         Text(stringResource(R.string.game_par, result.parSeconds), style = BenchType.Small, color = BenchColors.Dim)
       }
+      unlocked?.let { UnlockedLine(it) }
       Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BenchButton(stringResource(R.string.game_next), selected = true, onClick = onNext)
         BenchButton(stringResource(R.string.game_quit), onClick = onQuit)
       }
       Text(stringResource(R.string.game_tap_shackle), style = BenchType.Small, color = BenchColors.Dim)
     }
+  }
+}
+
+/** The next tier up has just opened on this lock: its crest and name, in brass. */
+@Composable
+private fun UnlockedLine(tier: GameTier) {
+  Row(
+    Modifier.arrive().padding(top = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Image(painter = painterResource(tier.crest), contentDescription = null, modifier = Modifier.size(22.dp))
+    Text(stringResource(R.string.game_unlocked, stringResource(tier.label)), style = BenchType.Button, color = BenchColors.Brass)
   }
 }
 
