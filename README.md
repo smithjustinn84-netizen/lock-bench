@@ -93,6 +93,11 @@ The **WRENCH** zone shows the torque against the marks where a spool can pass, w
 
 **GAME** on the start screen opens a board of every lock at every tier, with its par, your best time and the most stars you have earned there. Tap one to start a blind round on it. The camera holds on the keyway from the lock's solid side, the pick pad shows only the keyway and the chamber mouths, and none of the sandbox's aids are there: no guide, hints, ghost, exploded view or stats. Each lock binds in a freshly shuffled order, so you can't learn the answer, only how to feel for it.
 
+<p align="center">
+  <img src="docs/screenshots/game_board.png" width="49%" alt="The game board: three locks with three tiers each, the next tier to play lit and the tiers still locked dimmed" />
+  <img src="docs/screenshots/blind.png" width="49%" alt="A blind Apprentice round on the trainer, seen from the solid side, with only the keyway and chamber mouths on the pick pad" />
+</p>
+
 The clock starts on your first pull of the wrench and stops when the shackle releases. Then the camera swings round to the cutaway so you can see what you felt. Mistakes are drops (letting go with pins set), oversets and seizes. Three stars means a clean pick under par; best times and stars are kept per lock and tier.
 
 You can rake in a blind round. Once the rake has lifted in a lock, that round is timed against your other raked rounds on that lock and tier, so a raked Laminated lock cannot wipe out a single-pin record. The results card says when a round was raked.
@@ -110,6 +115,10 @@ The plug dial's needle stays on every tier, because a real picker feels the plug
 ## Views
 
 The app opens on a start screen with two ways in: **SANDBOX**, the open bench with everything on show, and **GAME**, the blind game above. Back from either returns to it.
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="70%" alt="The start screen, with a SANDBOX card and a GAME card" />
+</p>
 
 In the sandbox, the **BENCH** button in the top corner opens a drawer, so nothing sits under your thumbs while you pick. The **GUIDE** button beside it opens a short primer on the parts of the lock and why picking works; the long version is [docs/LOCKSPORT.md](docs/LOCKSPORT.md).
 
