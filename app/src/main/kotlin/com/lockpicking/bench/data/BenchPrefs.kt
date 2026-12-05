@@ -16,6 +16,8 @@ data class SavedBench(
   val hints: Boolean = true,
   val swapHands: Boolean = false,
   val ghost: Boolean = false,
+  /** Whether the first lesson has been finished. Until it is, the start screen puts it first. */
+  val lessonDone: Boolean = false,
 )
 
 /** Bench choices kept between launches. */
@@ -32,6 +34,8 @@ interface BenchPrefs {
   suspend fun saveSwapHands(swapHands: Boolean)
 
   suspend fun saveGhost(ghost: Boolean)
+
+  suspend fun saveLessonDone()
 }
 
 class DataStoreBenchPrefs(private val store: DataStore<Preferences>) : BenchPrefs {
@@ -45,6 +49,7 @@ class DataStoreBenchPrefs(private val store: DataStore<Preferences>) : BenchPref
       hints = prefs[HINTS] ?: defaults.hints,
       swapHands = prefs[SWAP_HANDS] ?: defaults.swapHands,
       ghost = prefs[GHOST] ?: defaults.ghost,
+      lessonDone = prefs[LESSON_DONE] ?: defaults.lessonDone,
     )
   }
 
@@ -68,11 +73,16 @@ class DataStoreBenchPrefs(private val store: DataStore<Preferences>) : BenchPref
     store.edit { it[GHOST] = ghost }
   }
 
+  override suspend fun saveLessonDone() {
+    store.edit { it[LESSON_DONE] = true }
+  }
+
   private companion object {
     val LOCK = stringPreferencesKey("last_lock")
     val PRESET = stringPreferencesKey("camera_preset")
     val HINTS = booleanPreferencesKey("hints")
     val SWAP_HANDS = booleanPreferencesKey("swap_hands")
     val GHOST = booleanPreferencesKey("ghost")
+    val LESSON_DONE = booleanPreferencesKey("lesson_done")
   }
 }

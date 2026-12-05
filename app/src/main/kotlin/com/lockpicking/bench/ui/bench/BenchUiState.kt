@@ -6,6 +6,8 @@ import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.DailyShare
 import com.lockpicking.bench.domain.game.GameResult
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.lesson.LessonSnag
+import com.lockpicking.bench.domain.lesson.LessonStep
 import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.TorqueBand
 import com.lockpicking.bench.domain.model.LockGeometry
@@ -51,14 +53,19 @@ data class BenchUiState(
   val preset: CameraPreset = CameraPreset.ShearSide,
   /** Bumped whenever the camera is sent somewhere, so re-tapping the current preset snaps an orbited camera back. */
   val presetResetKey: Int = 0,
-  /** Whose bench it is: the sandbox's own, or borrowed by a game. */
+  /** Whose bench it is: the sandbox's own, or borrowed by a game or the lesson. */
   val mode: BenchMode = BenchMode.Sandbox,
+  /** Whether the first lesson has been finished, ever. */
+  val lessonDone: Boolean = false,
 ) {
   /** The blind game in progress, or null when the bench is not a game's. */
   val game: GameUiState? get() = (mode as? BenchMode.Game)?.game
 
+  /** The first lesson in progress, or null when the bench is not the lesson's. */
+  val lesson: LessonUiState? get() = (mode as? BenchMode.Lesson)?.lesson
+
   /**
-   * True while a game has the bench. The sandbox's own settings (its lock, hints, explode, ghost
+   * True while a game or the lesson has the bench. The sandbox's own settings (its lock, hints, explode, ghost
    * and camera) are left alone while it is borrowed, and come back as they were.
    */
   val borrowed: Boolean get() = mode != BenchMode.Sandbox
@@ -76,7 +83,7 @@ data class BenchUiState(
   val tension: Boolean get() = band != TorqueBand.Slack
 
   /** Where the camera sits: the game's own while one is on, the sandbox's otherwise. */
-  val camera: CameraPreset get() = game?.camera ?: preset
+  val camera: CameraPreset get() = game?.camera ?: lesson?.let { LessonUiState.CAMERA } ?: preset
 
   companion object {
     const val EXPLODED_AT = 0.5f
@@ -88,6 +95,29 @@ sealed interface BenchMode {
   data object Sandbox : BenchMode
 
   data class Game(val game: GameUiState) : BenchMode
+
+  data class Lesson(val lesson: LessonUiState) : BenchMode
+}
+
+/** The first lesson, as its coach card shows it. */
+data class LessonUiState(
+  val step: LessonStep = LessonStep.Tension,
+  val snag: LessonSnag? = null,
+  /** Set once the lock opens: the lesson is over. */
+  val finished: Boolean = false,
+  /** The step has gone a while with nothing happening: the card says a little more. */
+  val stuck: Boolean = false,
+) {
+  /** The binding pin is marked once the lesson has had the player find it by feel. */
+  val marksBindingPin: Boolean get() = step >= LessonStep.SetPin && !finished
+
+  companion object {
+    /** The lesson's lock, which has nothing in it that fights back. */
+    val LOCK = LockModel.Laminated
+
+    /** Side on, where the keyway runs across the screen the way the pick pad does. */
+    val CAMERA = CameraPreset.ShearSide
+  }
 }
 
 /** A blind round, as the HUD shows it. The clock is polled, not held here. */
@@ -132,6 +162,7 @@ data class BenchDisplay(
 
 fun BenchUiState.display(): BenchDisplay {
   val waistBlockAt = LockMechanics.waistBlockAt(geometry?.pinSpecs.orEmpty())
+  lesson?.let { return BenchDisplay(waistBlockAt = waistBlockAt, bindingPin = if (it.marksBindingPin) bindingPin else -1) }
   val tier = game?.tier ?: return BenchDisplay(waistBlockAt = waistBlockAt, bindingPin = if (hints) bindingPin else -1)
   return BenchDisplay(
     showWrenchZones = tier.showWrenchZones,

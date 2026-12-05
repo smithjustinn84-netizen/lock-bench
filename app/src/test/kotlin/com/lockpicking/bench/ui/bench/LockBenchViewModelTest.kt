@@ -12,6 +12,8 @@ import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.lesson.LessonSnag
+import com.lockpicking.bench.domain.lesson.LessonStep
 import com.lockpicking.bench.domain.lock.LockEvent
 import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.PinState
@@ -103,6 +105,7 @@ class LockBenchViewModelTest {
     var hints: Boolean? = null
     var swapHands: Boolean? = null
     var ghost: Boolean? = null
+    var lessonDone = false
 
     override suspend fun load(): SavedBench {
       val defaults = SavedBench()
@@ -112,6 +115,7 @@ class LockBenchViewModelTest {
         hints ?: defaults.hints,
         swapHands ?: defaults.swapHands,
         ghost ?: defaults.ghost,
+        lessonDone,
       )
     }
     override suspend fun saveLock(lock: LockModel) {
@@ -128,6 +132,9 @@ class LockBenchViewModelTest {
     }
     override suspend fun saveGhost(ghost: Boolean) {
       this.ghost = ghost
+    }
+    override suspend fun saveLessonDone() {
+      lessonDone = true
     }
   }
 
@@ -159,13 +166,12 @@ class LockBenchViewModelTest {
     return backgroundScope.launch { vm.runFrameLoop(frameClock()) { _, _ -> } }
   }
 
-  private val keyway = Keyway(testGeometry)
-
-  /** The thumb puts the pick under [pin] and lifts it to [fraction] of that pin's travel. */
+  /** The thumb puts the pick under [pin] and lifts it to [fraction] of that pin's travel, on whatever lock is bound. */
   private fun LockBenchViewModel.dragPin(pin: Int, fraction: Float) {
-    val maxLift = testGeometry.pinSpecs[pin].liftToShear + LockMechanics.MAX_OVERTRAVEL
-    val range = testGeometry.pinSpecs.maxOf { it.liftToShear } + LockMechanics.MAX_OVERTRAVEL
-    onPickMoved(keyway.depthOf(pin), fraction * maxLift / range)
+    val geometry = uiState.value.geometry ?: testGeometry
+    val maxLift = geometry.pinSpecs[pin].liftToShear + LockMechanics.MAX_OVERTRAVEL
+    val range = geometry.pinSpecs.maxOf { it.liftToShear } + LockMechanics.MAX_OVERTRAVEL
+    onPickMoved(Keyway(geometry).depthOf(pin), fraction * maxLift / range)
   }
 
   private fun TestScope.bound(vm: LockBenchViewModel): LockBenchViewModel = vm.also { startScene(it) }
@@ -918,6 +924,195 @@ class LockBenchViewModelTest {
     vm.onPickRested()
     vm.onToolSelected(PickTool.Hook)
     assertTrue(vm.uiState.value.game!!.raked)
+  }
+
+  // ── Lesson ──────────────────────────────────────────────────────────────────────────────────
+
+  /** A view model with the Laminated lock bound and the lesson dealt on it. */
+  private fun TestScope.inLesson(): LockBenchViewModel {
+    prefs.lock = LockModel.Laminated
+    val vm = boundTo(viewModel(), laminatedGeometry)
+    vm.onLessonStarted()
+    return vm
+  }
+
+  @Test
+  fun `the lesson borrows the bench and gives the sandbox back as it was`() = runTest(dispatcher) {
+    prefs.lock = LockModel.Trainer
+    prefs.preset = CameraPreset.KeywayFront
+    val vm = boundTo(viewModel(), trainerGeometry)
+    vm.onGhostToggled()
+    vm.onExplodedToggled()
+    vm.onToolSelected(PickTool.Rake)
+    advanceUntilIdle()
+
+    vm.onLessonStarted()
+    var state = vm.uiState.value
+    assertNotNull(state.lesson)
+    assertEquals(LockModel.Laminated, state.lock)
+    assertEquals(PickTool.Hook, state.tool)
+    assertEquals(LessonUiState.CAMERA, state.camera)
+    // None of the sandbox's controls reach it.
+    vm.onGhostToggled()
+    vm.onPresetSelected(CameraPreset.Isometric)
+    vm.onLockSelected(LockModel.Brass)
+    assertEquals(LockModel.Laminated, vm.uiState.value.lock)
+
+    vm.onModelBound(laminatedGeometry)
+    play(0.5f)
+    assertEquals(0f, vm.pose!!.explode, 0.01f)
+    assertEquals(1f, vm.pose!!.bodyAlpha, 0.01f)
+
+    vm.onLessonQuit()
+    advanceUntilIdle()
+    state = vm.uiState.value
+    assertNull(state.lesson)
+    assertEquals(LockModel.Trainer, state.lock)
+    assertEquals(PickTool.Rake, state.tool)
+    assertTrue(state.ghost)
+    assertEquals(1f, state.explode, 0f)
+    assertEquals(CameraPreset.KeywayFront, state.camera)
+    assertEquals(LockModel.Trainer, prefs.lock)
+    assertEquals(true, prefs.ghost)
+  }
+
+  @Test
+  fun `the lesson is hook only, with no taps to lift a pin`() = runTest(dispatcher) {
+    val vm = inLesson()
+    vm.onToolSelected(PickTool.Rake)
+    assertEquals(PickTool.Hook, vm.uiState.value.tool)
+
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    vm.onPinTapped(vm.uiState.value.bindingPin)
+    play()
+    assertEquals(0, vm.uiState.value.setCount)
+  }
+
+  @Test
+  fun `the lesson follows the lock and is kept as done once it opens`() = runTest(dispatcher) {
+    val vm = inLesson()
+    assertEquals(LessonStep.Tension, vm.uiState.value.lesson!!.step)
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    assertEquals(LessonStep.Probe, vm.uiState.value.lesson!!.step)
+
+    pickOpenByHand(vm)
+    advanceUntilIdle()
+    val state = vm.uiState.value
+    assertTrue(state.opened)
+    assertTrue(state.lesson!!.finished)
+    assertTrue(state.lessonDone)
+    assertTrue(prefs.lessonDone)
+    // An open lesson stays open until it is left: the shackle does not relock it.
+    assertFalse(vm.onShackleTapped())
+  }
+
+  @Test
+  fun `the lesson keeps no game records`() = runTest(dispatcher) {
+    val vm = inLesson()
+    pickOpenByHand(vm)
+    advanceUntilIdle()
+    assertTrue(vm.uiState.value.opened)
+    assertTrue(records.best.isEmpty())
+    assertTrue(records.stars.isEmpty())
+    assertEquals(0L, vm.gameElapsedMillis())
+  }
+
+  @Test
+  fun `the binding pin is marked only once the lesson has had it found by feel`() = runTest(dispatcher) {
+    val vm = inLesson()
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    val binding = vm.uiState.value.bindingPin
+    assertTrue(binding >= 0)
+    assertEquals(-1, vm.uiState.value.display().bindingPin)
+
+    for (pin in 0 until laminatedGeometry.pinCount) {
+      vm.dragPin(pin, 0f)
+      play(0.2f)
+    }
+    for (pin in 0 until laminatedGeometry.pinCount) {
+      if (vm.uiState.value.lesson!!.step == LessonStep.SetPin) break
+      vm.dragPin(pin, 0f)
+      play(0.2f)
+    }
+    assertEquals(LessonStep.SetPin, vm.uiState.value.lesson!!.step)
+    assertEquals(binding, vm.uiState.value.display().bindingPin)
+  }
+
+  @Test
+  fun `letting go with a pin set is explained until the wrench is back`() = runTest(dispatcher) {
+    val vm = inLesson()
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    val pin = vm.uiState.value.bindingPin
+    var fraction = 0f
+    while (vm.uiState.value.setCount == 0 && fraction < 1f) {
+      fraction += 0.02f
+      vm.dragPin(pin, fraction)
+      play(0.1f)
+    }
+    vm.onPickRested()
+    play(0.3f)
+    assertEquals(1, vm.uiState.value.setCount)
+
+    vm.onWrenchReleased()
+    play(0.5f)
+    assertEquals(LessonSnag.Dropped, vm.uiState.value.lesson!!.snag)
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    assertNull(vm.uiState.value.lesson!!.snag)
+  }
+
+  @Test
+  fun `a step that goes nowhere says more, and the next step starts quiet`() = runTest(dispatcher) {
+    val vm = inLesson()
+    advanceTimeBy(14_000L)
+    assertFalse(vm.uiState.value.lesson!!.stuck)
+    advanceTimeBy(2_000L)
+    assertTrue(vm.uiState.value.lesson!!.stuck)
+
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    assertEquals(LessonStep.Probe, vm.uiState.value.lesson!!.step)
+    assertFalse(vm.uiState.value.lesson!!.stuck)
+  }
+
+  @Test
+  fun `the wait for a step stops while the app is behind another`() = runTest(dispatcher) {
+    val vm = inLesson()
+    advanceTimeBy(10_000L)
+    vm.onPaused()
+    advanceTimeBy(60_000L)
+    assertFalse(vm.uiState.value.lesson!!.stuck)
+    vm.onResumed()
+    advanceTimeBy(16_000L)
+    assertTrue(vm.uiState.value.lesson!!.stuck)
+  }
+
+  @Test
+  fun `leaving the lesson can leave another lock on the sandbox's bench`() = runTest(dispatcher) {
+    val vm = inLesson()
+    vm.onLessonQuit(nextLock = LockModel.Trainer)
+    advanceUntilIdle()
+    assertEquals(LockModel.Trainer, vm.uiState.value.lock)
+    assertEquals(LockModel.Trainer, prefs.lock)
+  }
+
+  @Test
+  fun `a lesson cannot start over a game`() = runTest(dispatcher) {
+    val vm = bound(viewModel())
+    vm.onGameStarted(LockModel.Trainer, GameTier.Apprentice)
+    vm.onLessonStarted()
+    assertNull(vm.uiState.value.lesson)
+    assertNotNull(vm.uiState.value.game)
+  }
+
+  @Test
+  fun `whether the lesson is done is read back on launch`() = runTest(dispatcher) {
+    prefs.lessonDone = true
+    assertTrue(viewModel().uiState.value.lessonDone)
   }
 
   private companion object {

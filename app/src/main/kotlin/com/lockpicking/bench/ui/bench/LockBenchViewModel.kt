@@ -13,6 +13,8 @@ import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
+import com.lockpicking.bench.domain.lesson.Lesson
+import com.lockpicking.bench.domain.lesson.LessonStep
 import com.lockpicking.bench.domain.lock.LockEvent
 import com.lockpicking.bench.domain.lock.LockMechanics
 import com.lockpicking.bench.domain.lock.LockReadout
@@ -28,6 +30,7 @@ import com.lockpicking.bench.ui.game.GameSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,8 +54,9 @@ import java.io.IOException
  * It also swaps locks. A lock is a model, so choosing one ([onLockSelected]) empties the bench
  * until the scene has loaded and bound the new one.
  *
- * The bench is the same one in both modes. In the sandbox it is the user's to set up; in a
- * game the [GameSession] deals each lock, and the sandbox's own settings are left as they were.
+ * The bench is the same one in every mode. In the sandbox it is the user's to set up; in a
+ * game the [GameSession] deals each lock, and in the first lesson a [Lesson] follows along. A
+ * game or the lesson borrows the bench, and the sandbox's own settings are left as they were.
  */
 class LockBenchViewModel(
   private val assets: LockAssetRepository,
@@ -91,6 +95,13 @@ class LockBenchViewModel(
 
   /** The lock the sandbox was left with when a game started, to go back on the bench after it. */
   private var sandboxLock: LockModel? = null
+
+  /** The pick the sandbox had in hand when the lesson, which is hook only, started. */
+  private var sandboxTool: PickTool? = null
+  private var lesson: Lesson? = null
+
+  /** Says a little more on a lesson step that has gone a while with nothing happening. */
+  private var stuckTimer: Job? = null
   private val session = GameSession(records, clock, viewModelScope, update = ::updateGame)
 
   /** Live pin travel, or null until the model has bound. */
@@ -113,6 +124,7 @@ class LockBenchViewModel(
           hints = saved.hints,
           swapHands = saved.swapHands,
           ghost = saved.ghost,
+          lessonDone = saved.lessonDone,
           restored = true,
         )
       }
@@ -166,6 +178,7 @@ class LockBenchViewModel(
         presetResetKey = it.presetResetKey + 1,
         restored = true,
         mode = it.mode,
+        lessonDone = it.lessonDone,
       )
     }
     loadModelInfo(lock)
@@ -189,8 +202,8 @@ class LockBenchViewModel(
         setTool(if (geometry.rake != null) state.tool else PickTool.Hook)
       }
       lastSnapshot = null
-      // A game that started before its lock was on the bench gets its first lock dealt now.
-      if (!sandbox) dealRound()
+      // A game or a lesson that started before its lock was on the bench is dealt now.
+      if (!sandbox) dealBorrowed()
     }
     _uiState.update { it.copy(geometry = geometry, loadError = null) }
     publish()
@@ -297,6 +310,8 @@ class LockBenchViewModel(
   fun onToolSelected(tool: PickTool) {
     val state = _uiState.value
     if (tool == state.tool || (tool == PickTool.Rake && !state.hasRake)) return
+    // The lesson is about feeling each pin: a rake would open the lock without any of that.
+    if (state.lesson != null) return
     _uiState.update { it.copy(tool = tool) }
     act { setTool(tool) }
   }
@@ -332,7 +347,7 @@ class LockBenchViewModel(
    */
   override fun onShackleTapped(): Boolean {
     val state = _uiState.value
-    if (!state.opened) return false
+    if (!state.opened || state.lesson != null) return false
     if (state.game != null) onNextLock() else onReset()
     return true
   }
@@ -376,9 +391,14 @@ class LockBenchViewModel(
 
   /** End the game, given up or done with. The bench goes back to the sandbox as it was left. */
   fun onGameQuit() {
-    val state = _uiState.value
-    if (state.game == null) return
+    if (_uiState.value.game == null) return
     session.end()
+    returnBench()
+  }
+
+  /** Gives the bench back to the sandbox, with its own lock, pick, explode and ghost as they were left. */
+  private fun returnBench() {
+    val state = _uiState.value
     _uiState.update { it.copy(mode = BenchMode.Sandbox, presetResetKey = it.presetResetKey + 1) }
     val usual = sandboxLock ?: state.lock
     if (usual != state.lock) {
@@ -389,18 +409,109 @@ class LockBenchViewModel(
       deal(LockMechanics.defaultBindingOrder(geometry.pinCount))
       setExplode(state.explode)
       setGhost(state.ghost)
+      setTool(if (geometry.rake != null) state.tool else PickTool.Hook)
     }
     publish()
     wake()
   }
 
-  /** The app went behind another: stop the clock. */
-  fun onPaused() = session.pause()
+  /** The app went behind another: stop the clock, and the lesson's wait for a step. */
+  fun onPaused() {
+    session.pause()
+    stuckTimer?.cancel()
+  }
 
-  fun onResumed() = session.resume()
+  fun onResumed() {
+    session.resume()
+    if (_uiState.value.lesson?.stuck == false) startStuckTimer()
+  }
+
+  // ── Lesson ──────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Start the first lesson: the Laminated lock, hook only, side on, with a fixed binding order.
+   * It is dealt as soon as that lock is on the bench, which is now if it already is.
+   */
+  fun onLessonStarted() {
+    val state = _uiState.value
+    if (!state.restored || state.borrowed) return
+    sandboxLock = state.lock
+    sandboxTool = state.tool
+    lesson = null
+    _uiState.update {
+      it.copy(mode = BenchMode.Lesson(LessonUiState()), tool = PickTool.Hook, presetResetKey = it.presetResetKey + 1)
+    }
+    if (state.lock != LessonUiState.LOCK) putOnBench(LessonUiState.LOCK) else dealBorrowed()
+  }
+
+  /**
+   * End the lesson, finished or not, and give the bench back to the sandbox. Pass [nextLock] to
+   * leave a different lock on the sandbox's bench than the one it had.
+   */
+  fun onLessonQuit(nextLock: LockModel? = null) {
+    if (_uiState.value.lesson == null) return
+    lesson = null
+    stuckTimer?.cancel()
+    sandboxTool?.let { tool -> _uiState.update { it.copy(tool = tool) } }
+    if (nextLock != null) {
+      sandboxLock = nextLock
+      viewModelScope.launch { prefs.saveLock(nextLock) }
+    }
+    returnBench()
+  }
+
+  private fun dealLesson() {
+    val sim = simulation ?: return
+    lesson = Lesson(sim.geometry.pinCount)
+    sim.setExplode(0f)
+    sim.setGhost(false)
+    sim.setTool(PickTool.Hook)
+    sim.deal(LockMechanics.defaultBindingOrder(sim.geometry.pinCount))
+    updateLesson(LessonStep.Tension)
+    startStuckTimer()
+    publish()
+    wake()
+  }
+
+  /** Shows the lesson's state, and says the step afresh if it has moved on from [stepBefore]. */
+  private fun updateLesson(stepBefore: LessonStep) {
+    val current = lesson ?: return
+    val moved = current.step != stepBefore
+    _uiState.update { state ->
+      val shown = state.lesson ?: return@update state
+      val next = LessonUiState(current.step, current.snag, current.finished, stuck = shown.stuck && !moved)
+      state.copy(mode = BenchMode.Lesson(next), lessonDone = state.lessonDone || current.finished)
+    }
+    when {
+      current.finished -> {
+        stuckTimer?.cancel()
+        viewModelScope.launch { prefs.saveLessonDone() }
+      }
+
+      moved -> startStuckTimer()
+    }
+  }
+
+  private fun startStuckTimer() {
+    stuckTimer?.cancel()
+    val current = lesson ?: return
+    if (current.finished) return
+    stuckTimer = viewModelScope.launch {
+      delay(STUCK_MILLIS)
+      _uiState.update { state ->
+        val shown = state.lesson ?: return@update state
+        state.copy(mode = BenchMode.Lesson(shown.copy(stuck = true)))
+      }
+    }
+  }
 
   /** Time on the round's clock, for a timer that polls it. Zero outside a game. */
   fun gameElapsedMillis(): Long = session.elapsedMillis()
+
+  /** Deals whatever has borrowed the bench, once there is a lock there to deal on. */
+  private fun dealBorrowed() {
+    if (_uiState.value.lesson != null) dealLesson() else dealRound()
+  }
 
   /** Deals the game's next lock on the bench, once there is a lock there to deal on. */
   private fun dealRound() {
@@ -437,6 +548,10 @@ class LockBenchViewModel(
 
   private fun emit(event: LockEvent) {
     session.score(event)
+    lesson?.let { current ->
+      val before = current.step
+      if (current.onEvent(event)) updateLesson(before)
+    }
     val feedback = LockFeedback(event, simulation?.pose?.torque ?: 0f)
     val texture = event is LockEvent.Grit || event is LockEvent.SpringTick || event === LockEvent.WardScrape
     if (texture) _textures.tryEmit(feedback) else _events.trySend(feedback)
@@ -452,6 +567,7 @@ class LockBenchViewModel(
     val snapshot = sim.snapshot()
     if (snapshot == lastSnapshot) return
     lastSnapshot = snapshot
+    lesson?.let { current -> if (current.onBand(snapshot.band)) updateLesson(current.step) }
     _uiState.update {
       it.copy(
         band = snapshot.band,
@@ -469,6 +585,9 @@ class LockBenchViewModel(
 
   private companion object {
     const val FIRST_FRAME_SECONDS = 1f / 60f
+
+    /** How long a lesson step goes with nothing happening before its card says more. */
+    const val STUCK_MILLIS = 15_000L
     const val MAX_FRAME_SECONDS = 1f / 20f
     const val NANOS_PER_SECOND = 1e9f
 
