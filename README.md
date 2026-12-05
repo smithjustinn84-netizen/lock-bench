@@ -36,6 +36,18 @@ Pick one from the row of locks in the **BENCH** drawer. Each is its own model wi
 
 The cutaways are bench models, not replicas: the keyway is on the front face of all four, so the stacks stand upright in the window.
 
+## First lesson
+
+New to locks? **LEARN**, first on the start screen, picks the Laminated lock with you one step at a time: pull the wrench, run the pick under the pins, find the stiff one, set it, and set the rest. A card along the top says what to do next, and the zone it is about is outlined in brass.
+
+<p align="center">
+  <img src="docs/screenshots/lesson.png" width="70%" alt="The first lesson on the Laminated lock: the coach card says to slide across the PICK pad, and the pick pad is outlined in brass" />
+</p>
+
+Each step is done by what the lock does, not by a button: the wrench taking up, the pick going under three pins, touching the binding pin, the click of a set, and the shackle springing. Go wrong and the card says how to put it right: an overset pin slips back when you ease the wrench, a seize lets go when you pull less, and pins dropped by letting go need the wrench again. A step that goes about 15 seconds with nothing happening gets a second line.
+
+The lesson is hook only, with no taps to lift a pin for you, and the binding pin is only marked once you have found it by feel. It keeps no times or stars, and leaves the sandbox as it was. Once it is done the card on the start screen gives way to a **LEARN AGAIN** key by the title.
+
 ## How to pick it
 
 Hold the phone in landscape, in two hands, the way you would hold a lock and a pick: one thumb keeps tension on the plug, the other works the pick.
@@ -125,10 +137,10 @@ The plug dial's needle stays on every tier, because a real picker feels the plug
 
 ## Views
 
-The app opens on a start screen with two ways in: **SANDBOX**, the open bench with everything on show, and **GAME**, the blind game above. Back from either returns to it.
+The app opens on a start screen with three ways in: **LEARN**, the first lesson above, **SANDBOX**, the open bench with everything on show, and **GAME**, the blind game. Back from any of them returns to it.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="70%" alt="The start screen, with a SANDBOX card and a GAME card" />
+  <img src="docs/screenshots/home.png" width="70%" alt="The start screen, with a LEARN card, a SANDBOX card and a GAME card" />
 </p>
 
 In the sandbox, the **BENCH** button in the top corner opens a drawer, so nothing sits under your thumbs while you pick. The **GUIDE** button beside it opens a short primer on the parts of the lock and why picking works; the long version is [docs/LOCKSPORT.md](docs/LOCKSPORT.md).
@@ -157,15 +169,17 @@ app/src/main/kotlin/com/lockpicking/bench/
   domain/                 pure Kotlin, no Android, unit tested
     lock/                 LockMechanics: the pin-tumbler state machine
     bench/                BenchSimulation: frame-stepped lock, keyway, hook and rake, plug and shackle
+    lesson/               Lesson: the first lesson's steps, fed the lock's events
     model/, motion/       LockModel, LockGeometry, springs, easing, RigPose, FrameClock
   data/                   LockAssetRepository, the .glb summary parser, saved best times and stars
   di/AppModule.kt         Koin module
   ui/
-    LockBenchApp.kt       the start screen, and the sandbox and the game behind it
+    LockBenchApp.kt       the start screen, and the lesson, the sandbox and the game behind it
     home/                 the start screen
     bench/                LockBenchViewModel, the bench both modes share, the sandbox's HUD,
                           touch routing, haptics and sound
     game/                 GameSession, the game's setup screen and its HUD
+    lesson/               the first lesson's coach card, end card and zone outline
     bench/scene/          SceneView scene and LockRig, which poses the glTF nodes
     components/           pick pad, tension zone, control drawer, status block, stats pill
     theme/                colours, type and BenchTheme
