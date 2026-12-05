@@ -35,11 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.toRect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -82,6 +85,9 @@ private val PickLiftRange = 150.dp
 
 /** Room the status block, the stats pill and the drawer button take at the top of the screen. */
 private val HudTopBand = 68.dp
+
+/** Space kept between a top bar taller than [HudTopBand] and the thumb zones under it. */
+private val TopBarGap = 12.dp
 
 /** The two thumb zones. The lock is framed in what they leave between them. */
 private val TensionZoneWidth = 132.dp
@@ -394,6 +400,10 @@ fun BenchFrame(
   )
   val display = state.display()
   val focus = state.lesson?.focus
+  val density = LocalDensity.current
+  // A top bar that wraps (a long line on a narrow phone) pushes the thumb zones down rather than covering them.
+  var topBarHeight by remember { mutableStateOf(0.dp) }
+  val zoneTop: Dp = max(HudTopBand, topBarHeight + TopBarGap)
 
   Box(modifier.fillMaxSize().background(BenchColors.Ink)) {
     scene(sceneInsets)
@@ -404,7 +414,15 @@ fun BenchFrame(
         .padding(insets)
         .padding(horizontal = HudMargin, vertical = 8.dp),
     ) {
-      Row(Modifier.fillMaxWidth().align(Alignment.TopStart).juiceShake(juice), verticalAlignment = Alignment.Top, content = topBar)
+      Row(
+        Modifier
+          .fillMaxWidth()
+          .align(Alignment.TopStart)
+          .onSizeChanged { topBarHeight = with(density) { it.height.toDp() } }
+          .juiceShake(juice),
+        verticalAlignment = Alignment.Top,
+        content = topBar,
+      )
       state.loadError?.let {
         Text(
           stringResource(R.string.model_load_failed, it),
@@ -415,7 +433,7 @@ fun BenchFrame(
       }
       val geometry = state.geometry
       if (geometry != null && pins != null) {
-        val zone = Modifier.padding(top = HudTopBand).fillMaxHeight()
+        val zone = Modifier.padding(top = zoneTop).fillMaxHeight()
         TensionLever(
           band = state.band,
           motionTick = motionTick,

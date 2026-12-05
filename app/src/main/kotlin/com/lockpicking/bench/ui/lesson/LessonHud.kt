@@ -45,7 +45,7 @@ import com.lockpicking.bench.ui.theme.BenchType
 
 private val SwapWidth = 132.dp
 private val LeaveWidth = 96.dp
-private val EndCardWidth = 420.dp
+private val EndCardWidth = 480.dp
 private const val PULSE_MILLIS = 700
 private const val PULSE_LOW = 0.2f
 private const val PULSE_HIGH = 0.9f
@@ -83,7 +83,7 @@ internal fun LessonUiState.line(): Int = when (snag) {
   }
 }
 
-/** The second line a step gets once it has gone a while with nothing happening, or null. */
+/** What a step says instead once it has gone a while with nothing happening, or null. */
 @StringRes
 internal fun LessonUiState.nudge(): Int? = if (!stuck || snag != null) {
   null
@@ -112,25 +112,33 @@ fun RowScope.LessonTopBar(state: BenchUiState, lesson: LessonUiState, onSwapHand
   }
 }
 
+/**
+ * One line where it fits: the step's number, then what to do. A step gone quiet for a while says
+ * its second line instead of the first, so the card never grows down over the thumb zones.
+ */
 @Composable
 private fun CoachCard(lesson: LessonUiState, modifier: Modifier = Modifier) {
   Panel(modifier) {
-    Column(
+    Row(
       Modifier.padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       val number = if (lesson.finished) LessonStep.entries.size else lesson.step.ordinal + 1
       Text(
         stringResource(R.string.lesson_progress, number, LessonStep.entries.size),
         style = BenchType.Label,
         color = BenchColors.Brass,
+        modifier = Modifier.padding(top = 2.dp),
       )
+      val line = when {
+        lesson.finished -> R.string.lesson_done_short
+        else -> lesson.nudge() ?: lesson.line()
+      }
       Text(
-        stringResource(if (lesson.finished) R.string.lesson_done_short else lesson.line()),
+        stringResource(line),
         style = BenchType.Readout,
-        color = if (lesson.snag != null) BenchColors.Fault else BenchColors.Text,
+        color = if (lesson.snag != null && !lesson.finished) BenchColors.Fault else BenchColors.Text,
       )
-      lesson.nudge()?.let { Text(stringResource(it), style = BenchType.Readout, color = BenchColors.Dim) }
     }
   }
 }

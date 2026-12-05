@@ -1066,6 +1066,21 @@ class LockBenchViewModelTest {
   }
 
   @Test
+  fun `letting go with nothing set is not a drop`() = runTest(dispatcher) {
+    val vm = inLesson()
+    vm.onWrenchPulled(EASED)
+    play(0.5f)
+    vm.dragPin(0, 0f)
+    play(0.2f)
+    vm.dragPin(0, 0.3f)
+    play(0.2f)
+    assertEquals(0, vm.uiState.value.setCount)
+    vm.onWrenchReleased()
+    play(0.5f)
+    assertNull(vm.uiState.value.lesson!!.snag)
+  }
+
+  @Test
   fun `a step that goes nowhere says more, and the next step starts quiet`() = runTest(dispatcher) {
     val vm = inLesson()
     advanceTimeBy(14_000L)
