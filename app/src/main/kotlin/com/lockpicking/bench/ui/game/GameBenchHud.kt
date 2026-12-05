@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lockpicking.bench.R
+import com.lockpicking.bench.domain.game.DailyShare
 import com.lockpicking.bench.ui.bench.BenchUiState
 import com.lockpicking.bench.ui.bench.GameUiState
 import com.lockpicking.bench.ui.bench.HudPart
@@ -30,6 +31,9 @@ import com.lockpicking.bench.ui.theme.BenchColors
 import com.lockpicking.bench.ui.theme.BenchType
 
 private val ResultsWidth = 280.dp
+
+/** The day's counted try has a third key, SHARE, and is widened for it before it can appear. */
+private val DailyResultsWidth = 340.dp
 private val ConfirmWidth = 300.dp
 private val SwapWidth = 132.dp
 private val GiveUpWidth = 96.dp
@@ -64,6 +68,7 @@ fun BoxScope.GameOverlays(
   onNextLock: () -> Unit,
   onQuit: () -> Unit,
   onKeepPicking: () -> Unit,
+  onShare: (DailyShare) -> Unit,
   onPlaced: (HudPart, Rect) -> Unit,
 ) {
   val result = game.result
@@ -74,11 +79,12 @@ fun BoxScope.GameOverlays(
       daily = game.daily != null,
       dailyCounted = game.dailyCounted,
       keptMillis = game.bestMillis,
+      onShare = game.dailyShare?.let { share -> { onShare(share) } },
       onNext = onNextLock,
       onQuit = onQuit,
       modifier = Modifier
         .align(Alignment.BottomCenter)
-        .width(ResultsWidth)
+        .width(if (game.daily != null && game.dailyCounted == true) DailyResultsWidth else ResultsWidth)
         .reportBounds { onPlaced(HudPart.Results, it) },
     )
   }

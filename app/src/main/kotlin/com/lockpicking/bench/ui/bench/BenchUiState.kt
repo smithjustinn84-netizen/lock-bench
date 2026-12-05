@@ -3,6 +3,7 @@ package com.lockpicking.bench.ui.bench
 import com.lockpicking.bench.data.glb.GlbInfo
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyShare
 import com.lockpicking.bench.domain.game.GameResult
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockMechanics
@@ -91,6 +92,8 @@ data class GameUiState(
   val daily: DailyLock? = null,
   /** Whether this is the day's one try at the daily lock, or practice. Null until the plug takes up, when the try starts. */
   val dailyCounted: Boolean? = null,
+  /** What there is to share once the day's one try has opened the daily lock and been kept, or null. */
+  val dailyShare: DailyShare? = null,
   /** The keyway from the solid side while picking; round to the cut side for the reveal. */
   val camera: CameraPreset = CameraPreset.Blind,
 )

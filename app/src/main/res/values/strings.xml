@@ -107,6 +107,19 @@
     <string name="cd_history_given_up">%1$s: %2$s, %3$s, given up</string>
     <!-- %1$s is the date, %2$s the lock, %3$s the tier, %4$s the time, %5$d how many stars. -->
     <string name="cd_history_day" tools:ignore="PluralsCandidate">%1$s: %2$s, %3$s, opened in %4$s, stars %5$d</string>
+    <string name="control_share">SHARE</string>
+    <string name="share_daily_chooser">Share your daily lock</string>
+    <!-- The message sent about a daily lock. %1$d is which daily it is, the first being 1, and %2$s the date. -->
+    <string name="share_daily_numbered">Lock Bench daily #%1$d · %2$s</string>
+    <!-- The same, for a day before the first daily, which only a clock set back can give. -->
+    <string name="share_daily_unnumbered">Lock Bench daily · %1$s</string>
+    <!-- %1$s is the time, %2$s the stars, as ★★☆. -->
+    <string name="share_daily_opened">Opened in %1$s %2$s</string>
+    <string name="share_daily_opened_raked">Opened in %1$s %2$s, raked</string>
+    <plurals name="share_daily_streak">
+        <item quantity="one">Streak: %1$d day</item>
+        <item quantity="other">Streak: %1$d days</item>
+    </plurals>
     <string name="setup_par">par %1$d s</string>
     <string name="setup_no_time">no time yet</string>
     <string name="setup_raked">raked %1$s</string>

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -104,6 +105,7 @@ fun GameSetupScreen(
   var historyOpen by rememberSaveable { mutableStateOf(false) }
   val history = daily?.takeIf { historyOpen && it.history.isNotEmpty() }
   BackHandler(enabled = history != null) { historyOpen = false }
+  val context = LocalContext.current
   Box(modifier.fillMaxSize().background(BenchColors.Ink)) {
     Vignette()
     Column(
@@ -136,6 +138,11 @@ fun GameSetupScreen(
             Row(Modifier.padding(end = 10.dp).width(HeaderKeyWidth)) {
               BenchButton(stringResource(R.string.control_history)) { historyOpen = true }
             }
+          }
+        }
+        history?.share?.let { share ->
+          Row(Modifier.padding(end = 10.dp).width(HeaderKeyWidth)) {
+            BenchButton(stringResource(R.string.control_share)) { context.shareDaily(share) }
           }
         }
         Row(Modifier.width(HeaderKeyWidth)) {

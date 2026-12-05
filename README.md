@@ -111,7 +111,7 @@ Each lock climbs on its own. **APPRENTICE** is always open, and two stars on a t
 
 **DAILY LOCK**, at the top of the board, is one lock, tier and binding order for the day, the same on every phone that shares the date. You get one try that counts, and it starts when the wrench first takes up on the plug. Open it and that is your time and stars for the day. Give it up, or close the app before it opens, and the day is marked as given up. Because the order does not change, anything after that is practice and leaves the day alone. Any lock or tier can come up, even one you have not opened on the board, and nothing done on it counts towards the board's times, stars or tiers. It changes at midnight; a round dealt before then counts for the day it was dealt.
 
-Opening the daily lock on consecutive days builds a streak, shown on its key. Today's counts as soon as it is opened, and a streak lasts until a whole day is missed. A lock you gave up does not count. **HISTORY** lists every daily lock you have tried, with its time and stars, and your longest streak.
+Opening the daily lock on consecutive days builds a streak, shown on its key. Today's counts as soon as it is opened, and a streak lasts until a whole day is missed. A lock you gave up does not count. **HISTORY** lists every daily lock you have tried, with its time and stars, and your longest streak. **SHARE**, on the results card of the try that counts and on the history once today's lock is open, sends a few lines through Android's share sheet: which daily it was, numbered from the first on 2 December 2026, the lock and tier, the time and stars, whether it was raked, and the streak. Practice and given-up days have nothing to share.
 
 | Tier | What you still get |
 | --- | --- |

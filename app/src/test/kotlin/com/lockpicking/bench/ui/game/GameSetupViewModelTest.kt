@@ -5,6 +5,7 @@ import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyShare
 import com.lockpicking.bench.domain.game.DailyStreak
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
@@ -102,5 +103,15 @@ class GameSetupViewModelTest {
     advanceUntilIdle()
     assertEquals(DailyEntry(DailyLock.of(20_001L), listOf(kept), DailyStreak(1, 1)), vm.daily.value)
     assertNull("today's is not opened yet, but the streak is not broken", vm.daily.value!!.kept)
+  }
+
+  @Test
+  fun `today's open can be shared, and a given-up or untried day cannot`() {
+    val streak = DailyStreak(current = 4, longest = 6)
+    val lock = DailyLock.of(20_000L)
+    val opened = DailyRecord(20_000L, 30_000L, stars = 2, raked = true)
+    assertEquals(DailyShare(lock, 30_000L, stars = 2, raked = true, streak = 4), DailyEntry(lock, listOf(opened), streak).share)
+    assertNull(DailyEntry(lock, listOf(DailyRecord.unopened(20_000L)), streak).share)
+    assertNull(DailyEntry(DailyLock.of(20_001L), listOf(opened), streak).share)
   }
 }

@@ -6,6 +6,7 @@ import com.lockpicking.bench.data.DailyRecord
 import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyShare
 import com.lockpicking.bench.domain.game.DailyStreak
 import com.lockpicking.bench.domain.game.GameCalendar
 import com.lockpicking.bench.domain.game.GameTier
@@ -19,6 +20,9 @@ import kotlinx.coroutines.launch
 data class DailyEntry(val lock: DailyLock, val history: List<DailyRecord>, val streak: DailyStreak) {
   /** How the try at today's lock went, or null if it has not been tried. */
   val kept: DailyRecord? get() = history.firstOrNull { it.day == lock.day }
+
+  /** Today's open of the daily lock to send on, with the streak it is part of, or null if it has not been opened. */
+  val share: DailyShare? get() = kept?.let { day -> day.millis?.let { DailyShare(lock, it, day.stars, day.raked, streak.current) } }
 }
 
 /** The records behind the game's setup screen: what has been done on each lock at each tier. */

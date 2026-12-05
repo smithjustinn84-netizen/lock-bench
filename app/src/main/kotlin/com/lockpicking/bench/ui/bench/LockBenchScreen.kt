@@ -67,6 +67,7 @@ import com.lockpicking.bench.ui.components.Vignette
 import com.lockpicking.bench.ui.components.WrenchThrowLength
 import com.lockpicking.bench.ui.game.GameOverlays
 import com.lockpicking.bench.ui.game.GameTopBar
+import com.lockpicking.bench.ui.game.shareDaily
 import com.lockpicking.bench.ui.theme.BenchColors
 import com.lockpicking.bench.ui.theme.BenchType
 import org.koin.compose.viewmodel.koinViewModel
@@ -278,6 +279,7 @@ fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewM
           },
           onQuit = quitGame,
           onKeepPicking = { confirmQuit = false },
+          onShare = { context.shareDaily(it) },
           onPlaced = layout::place,
         )
       } else {

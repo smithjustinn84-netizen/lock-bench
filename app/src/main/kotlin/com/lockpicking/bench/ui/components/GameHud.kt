@@ -174,7 +174,7 @@ private const val MAX_STARS = 3
  * The payoff once the shackle releases: how it went, and the way on to the next lock. The [daily]
  * lock has no next one, only itself again, and no best to beat: [dailyCounted] says whether this
  * is the day's one try, and is null until that is known. [keptMillis] is the day's time, or null
- * if that try was given up.
+ * if that try was given up. [onShare], when there is one, sends the day's result on.
  */
 @Composable
 fun ResultsCard(
@@ -186,6 +186,7 @@ fun ResultsCard(
   daily: Boolean = false,
   dailyCounted: Boolean? = null,
   keptMillis: Long? = null,
+  onShare: (() -> Unit)? = null,
 ) {
   val newBest = result.newBest && !daily
   val shown = remember { Animatable(0f) }
@@ -240,6 +241,7 @@ fun ResultsCard(
       Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BenchButton(stringResource(if (daily) R.string.game_daily_again else R.string.game_next), selected = true, onClick = onNext)
         BenchButton(stringResource(R.string.game_quit), onClick = onQuit)
+        onShare?.let { BenchButton(stringResource(R.string.control_share), onClick = it) }
       }
       Text(
         stringResource(if (daily) R.string.game_daily_tap_shackle else R.string.game_tap_shackle),

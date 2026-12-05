@@ -5,6 +5,8 @@ import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.data.isOpen
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyShare
+import com.lockpicking.bench.domain.game.DailyStreak
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameResult
 import com.lockpicking.bench.domain.game.GameRound
@@ -175,7 +177,11 @@ class GameSession(
     counts
   }
 
-  /** Shows [finished]'s result, and keeps it for [daily]'s day if it is that day's one try. */
+  /**
+   * Shows [finished]'s result, and keeps it for [daily]'s day if it is that day's one try. That
+   * try can then be shared, with the streak it made: counted as of [daily]'s day, not the
+   * calendar's, since a lock dealt before midnight may open after it.
+   */
   private fun finishDaily(finished: GameRound, daily: DailyLock) {
     val result = finished.result(previousBestMillis = best)
     reveal(result, best)
@@ -183,9 +189,14 @@ class GameSession(
     val record = DailyRecord(daily.day, result.timeMillis, result.stars, result.raked)
     val claim = claim ?: claimDaily(finished, daily)
     scope.launch {
-      if (claim.await()) records.completeDaily(record)
+      val counted = claim.await()
+      if (counted) records.completeDaily(record)
       val kept = records.daily(daily.day)
-      if (round === finished) update { it.copy(bestMillis = kept?.millis) }
+      val share = kept?.millis?.takeIf { counted }?.let { millis ->
+        val streak = DailyStreak.of(records.dailyHistory().filter { it.opened }.map { it.day }, daily.day)
+        DailyShare(daily, millis, kept.stars, kept.raked, streak.current)
+      }
+      if (round === finished) update { it.copy(bestMillis = kept?.millis, dailyShare = share) }
     }
   }
 

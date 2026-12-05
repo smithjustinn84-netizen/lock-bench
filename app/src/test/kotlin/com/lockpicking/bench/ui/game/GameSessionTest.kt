@@ -5,6 +5,7 @@ import com.lockpicking.bench.data.GameRecord
 import com.lockpicking.bench.data.GameRecords
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.game.DailyLock
+import com.lockpicking.bench.domain.game.DailyShare
 import com.lockpicking.bench.domain.game.GameClock
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.lock.LockEvent
@@ -448,6 +449,51 @@ class GameSessionTest {
     assertEquals(false, ui.dailyCounted)
     assertEquals(30_000L, ui.bestMillis)
     assertEquals(30_000L, records.dailies[20_000L]!!.millis)
+  }
+
+  @Test
+  fun `the day's one try can be shared, with the streak it makes`() = runTest {
+    records.dailies[19_998L] = DailyRecord(19_998L, 20_000L, stars = 3, raked = false)
+    records.dailies[19_999L] = DailyRecord(19_999L, 25_000L, stars = 2, raked = true)
+    playDaily(session(), 30_000L)
+    assertEquals(DailyShare(daily, millis = 30_000L, stars = 3, raked = false, streak = 3), ui.dailyShare)
+  }
+
+  @Test
+  fun `practice on the daily lock has nothing to share`() = runTest {
+    val session = session()
+    playDaily(session, 30_000L)
+    playDaily(session, 10_000L)
+    assertEquals(false, ui.dailyCounted)
+    assertNull(ui.dailyShare)
+  }
+
+  @Test
+  fun `a try opened after its day was given up has nothing to share`() = runTest {
+    records.dailies[20_000L] = DailyRecord.unopened(20_000L)
+    playDaily(session(), 10_000L)
+    assertNull(ui.dailyShare)
+  }
+
+  @Test
+  fun `a share that comes back after the next round is dealt is not shown on it`() = runTest {
+    val session = session()
+    ui = GameUiState(tier = daily.tier, lockNumber = 1, bestMillis = null, daily = daily)
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    runCurrent()
+    takeUp(session)
+    runCurrent()
+    val gate = CompletableDeferred<Unit>()
+    records.gate = gate
+    pickOpen(session, 10_000L)
+    runCurrent()
+
+    ui = GameUiState(tier = daily.tier, lockNumber = 2, bestMillis = null, daily = daily)
+    session.deal(daily.lock, daily.tier, pinCount = 4, daily = daily)
+    gate.complete(Unit)
+    runCurrent()
+    assertNull(ui.dailyShare)
+    assertEquals(10_000L, records.dailies[20_000L]!!.millis)
   }
 
   @Test
