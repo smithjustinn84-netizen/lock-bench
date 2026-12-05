@@ -145,7 +145,7 @@ class LockBenchViewModel(
    */
   fun onLockSelected(lock: LockModel) {
     val state = _uiState.value
-    if (!state.restored || state.game != null || lock == state.lock) return
+    if (!state.restored || state.borrowed || lock == state.lock) return
     putOnBench(lock)
     viewModelScope.launch { prefs.saveLock(lock) }
   }
@@ -165,7 +165,7 @@ class LockBenchViewModel(
         preset = it.preset,
         presetResetKey = it.presetResetKey + 1,
         restored = true,
-        game = it.game,
+        mode = it.mode,
       )
     }
     loadModelInfo(lock)
@@ -181,7 +181,7 @@ class LockBenchViewModel(
     val current = simulation
     if (current == null || current.geometry != geometry) {
       val state = _uiState.value
-      val sandbox = state.game == null
+      val sandbox = !state.borrowed
       simulation = BenchSimulation(geometry, ::emit).apply {
         // A game shows the lock whole and solid, whatever the sandbox was left showing.
         setExplode(if (sandbox) state.explode else 0f)
@@ -256,7 +256,7 @@ class LockBenchViewModel(
   /** The beginner's shortcut: the pick goes to [pin], lifts it exactly to the shear line, and lets go. */
   fun onPinTapped(pin: Int) {
     // Blind, there is no tapping a pin up to the shear line: that would give the lock away.
-    if (_uiState.value.game != null) return
+    if (_uiState.value.borrowed) return
     // And a rake is not aimed at a pin.
     if (_uiState.value.tool != PickTool.Hook) return
     act { nudge(pin) }
@@ -278,7 +278,7 @@ class LockBenchViewModel(
   // The sandbox's own settings. A game has no use for them and never changes them.
 
   fun onHintsToggled() {
-    if (_uiState.value.game != null) return
+    if (_uiState.value.borrowed) return
     val hints = !_uiState.value.hints
     _uiState.update { it.copy(hints = hints) }
     viewModelScope.launch { prefs.saveHints(hints) }
@@ -304,7 +304,7 @@ class LockBenchViewModel(
   fun onReset() = act { reset() }
 
   fun onExplodeChanged(amount: Float) {
-    if (_uiState.value.game != null) return
+    if (_uiState.value.borrowed) return
     val clamped = amount.coerceIn(0f, 1f)
     _uiState.update { it.copy(explode = clamped) }
     act { setExplode(clamped) }
@@ -313,7 +313,7 @@ class LockBenchViewModel(
   fun onExplodedToggled() = onExplodeChanged(if (_uiState.value.exploded) 0f else 1f)
 
   fun onGhostToggled() {
-    if (_uiState.value.game != null) return
+    if (_uiState.value.borrowed) return
     val ghost = !_uiState.value.ghost
     _uiState.update { it.copy(ghost = ghost) }
     act { setGhost(ghost) }
@@ -321,7 +321,7 @@ class LockBenchViewModel(
   }
 
   fun onPresetSelected(preset: CameraPreset) {
-    if (_uiState.value.game != null) return
+    if (_uiState.value.borrowed) return
     _uiState.update { it.copy(preset = preset, presetResetKey = it.presetResetKey + 1) }
     viewModelScope.launch { prefs.savePreset(preset) }
   }
@@ -348,11 +348,11 @@ class LockBenchViewModel(
   private fun startGame(lock: LockModel, tier: GameTier, daily: DailyLock?) {
     val state = _uiState.value
     if (!state.restored) return
-    if (state.game == null) sandboxLock = state.lock
+    if (!state.borrowed) sandboxLock = state.lock
     session.end()
     _uiState.update {
       it.copy(
-        game = GameUiState(tier = tier, lockNumber = 1, bestMillis = null, daily = daily),
+        mode = BenchMode.Game(GameUiState(tier = tier, lockNumber = 1, bestMillis = null, daily = daily)),
         presetResetKey = it.presetResetKey + 1,
       )
     }
@@ -367,7 +367,7 @@ class LockBenchViewModel(
     val game = _uiState.value.game ?: return
     _uiState.update {
       it.copy(
-        game = GameUiState(tier = game.tier, lockNumber = game.lockNumber + 1, bestMillis = null, daily = game.daily),
+        mode = BenchMode.Game(GameUiState(tier = game.tier, lockNumber = game.lockNumber + 1, bestMillis = null, daily = game.daily)),
         presetResetKey = it.presetResetKey + 1,
       )
     }
@@ -379,7 +379,7 @@ class LockBenchViewModel(
     val state = _uiState.value
     if (state.game == null) return
     session.end()
-    _uiState.update { it.copy(game = null, presetResetKey = it.presetResetKey + 1) }
+    _uiState.update { it.copy(mode = BenchMode.Sandbox, presetResetKey = it.presetResetKey + 1) }
     val usual = sandboxLock ?: state.lock
     if (usual != state.lock) {
       putOnBench(usual)
@@ -421,7 +421,7 @@ class LockBenchViewModel(
     _uiState.update { state ->
       val game = state.game ?: return@update state
       val next = transform(game)
-      state.copy(game = next, presetResetKey = if (next.camera != game.camera) state.presetResetKey + 1 else state.presetResetKey)
+      state.copy(mode = BenchMode.Game(next), presetResetKey = if (next.camera != game.camera) state.presetResetKey + 1 else state.presetResetKey)
     }
   }
 

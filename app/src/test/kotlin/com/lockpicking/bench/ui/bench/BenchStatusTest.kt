@@ -40,7 +40,7 @@ class BenchStatusTest {
     assertEquals(LockMechanics.T_SPOOL_BLOCK, BenchUiState(geometry = trainerGeometry).display().waistBlockAt, 0f)
     assertEquals(LockMechanics.T_MUSHROOM_BLOCK, BenchUiState(geometry = brassGeometry).display().waistBlockAt, 0f)
     val game = GameUiState(tier = GameTier.Apprentice, lockNumber = 1, bestMillis = null)
-    assertEquals(LockMechanics.T_MUSHROOM_BLOCK, BenchUiState(geometry = brassGeometry, game = game).display().waistBlockAt, 0f)
+    assertEquals(LockMechanics.T_MUSHROOM_BLOCK, BenchUiState(geometry = brassGeometry, mode = BenchMode.Game(game)).display().waistBlockAt, 0f)
   }
 
   @Test

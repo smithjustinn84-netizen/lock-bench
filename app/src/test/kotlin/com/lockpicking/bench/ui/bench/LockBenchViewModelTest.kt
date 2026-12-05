@@ -634,7 +634,7 @@ class LockBenchViewModelTest {
     assertTrue(state.blind)
     assertEquals(2, state.game!!.lockNumber)
     assertEquals(CameraPreset.Blind, state.camera)
-    assertNull(state.game.result)
+    assertNull(state.game!!.result)
   }
 
   @Test

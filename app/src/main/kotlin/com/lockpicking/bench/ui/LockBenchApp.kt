@@ -41,8 +41,8 @@ fun LockBenchApp(viewModel: LockBenchViewModel = koinViewModel()) {
   var screen by rememberSaveable { mutableStateOf(AppScreen.Home) }
   val home = { screen = AppScreen.Home }
   when {
-    // A game is at the bench whatever was last saved here: it is left by giving it up.
-    state.game != null || screen == AppScreen.Sandbox -> LockBenchRoute(onHome = home, viewModel = viewModel)
+    // A borrowed bench is shown whatever was last saved here: it is left through the view model.
+    state.borrowed || screen == AppScreen.Sandbox -> LockBenchRoute(onHome = home, viewModel = viewModel)
 
     screen == AppScreen.Game -> {
       BackHandler(onBack = home)

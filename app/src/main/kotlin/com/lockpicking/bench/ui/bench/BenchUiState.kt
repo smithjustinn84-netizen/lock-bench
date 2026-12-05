@@ -51,9 +51,18 @@ data class BenchUiState(
   val preset: CameraPreset = CameraPreset.ShearSide,
   /** Bumped whenever the camera is sent somewhere, so re-tapping the current preset snaps an orbited camera back. */
   val presetResetKey: Int = 0,
-  /** The blind game in progress, or null in the sandbox. */
-  val game: GameUiState? = null,
+  /** Whose bench it is: the sandbox's own, or borrowed by a game. */
+  val mode: BenchMode = BenchMode.Sandbox,
 ) {
+  /** The blind game in progress, or null when the bench is not a game's. */
+  val game: GameUiState? get() = (mode as? BenchMode.Game)?.game
+
+  /**
+   * True while a game has the bench. The sandbox's own settings (its lock, hints, explode, ghost
+   * and camera) are left alone while it is borrowed, and come back as they were.
+   */
+  val borrowed: Boolean get() = mode != BenchMode.Sandbox
+
   val pinCount: Int get() = geometry?.pinCount ?: LockGeometry.DEFAULT_PIN_COUNT
   val exploded: Boolean get() = explode > EXPLODED_AT
 
@@ -61,7 +70,7 @@ data class BenchUiState(
   val hasRake: Boolean get() = geometry?.rake != null
 
   /** True while a blind round is being picked: the camera is held on the keyway and the pins are hidden. */
-  val blind: Boolean get() = game != null && game.result == null
+  val blind: Boolean get() = game?.let { it.result == null } == true
 
   /** True while the wrench is holding the plug against the pins. */
   val tension: Boolean get() = band != TorqueBand.Slack
@@ -72,6 +81,13 @@ data class BenchUiState(
   companion object {
     const val EXPLODED_AT = 0.5f
   }
+}
+
+/** Who has the bench. Anything but [Sandbox] borrows it and leaves the sandbox's settings alone. */
+sealed interface BenchMode {
+  data object Sandbox : BenchMode
+
+  data class Game(val game: GameUiState) : BenchMode
 }
 
 /** A blind round, as the HUD shows it. The clock is polled, not held here. */
