@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lockpicking.bench.R
 import com.lockpicking.bench.domain.bench.PickTool
 import com.lockpicking.bench.domain.lock.LockReadout
+import com.lockpicking.bench.domain.model.LockModel
 import com.lockpicking.bench.ui.bench.feedback.LockFeedback
 import com.lockpicking.bench.ui.bench.feedback.LockHaptics
 import com.lockpicking.bench.ui.bench.feedback.LockSoundEngine
@@ -68,6 +69,10 @@ import com.lockpicking.bench.ui.components.WrenchThrowLength
 import com.lockpicking.bench.ui.game.GameOverlays
 import com.lockpicking.bench.ui.game.GameTopBar
 import com.lockpicking.bench.ui.game.shareDaily
+import com.lockpicking.bench.ui.lesson.LessonOverlays
+import com.lockpicking.bench.ui.lesson.LessonTopBar
+import com.lockpicking.bench.ui.lesson.focus
+import com.lockpicking.bench.ui.lesson.focusPulse
 import com.lockpicking.bench.ui.theme.BenchColors
 import com.lockpicking.bench.ui.theme.BenchType
 import org.koin.compose.viewmodel.koinViewModel
@@ -142,11 +147,18 @@ fun Modifier.reportBounds(onBounds: (Rect) -> Unit): Modifier =
 
 /**
  * The bench, wired to its [LockBenchViewModel]: the sandbox's bench with its drawer and guide,
- * or, while a game is on, the game's with nothing on it but the round. [onHome] leaves the
- * sandbox; a game is left by giving it up, which the view model hears.
+ * or, while a game is on, the game's with nothing on it but the round, or the first lesson's.
+ * [onHome] leaves the sandbox; a game is left by giving it up and the lesson by leaving it,
+ * which the view model hears. The lesson's last card can send the player on to the sandbox
+ * ([onSandbox]) or the game's board ([onGameBoard]).
  */
 @Composable
-fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewModel()) {
+fun LockBenchRoute(
+  onHome: () -> Unit,
+  viewModel: LockBenchViewModel = koinViewModel(),
+  onSandbox: () -> Unit = {},
+  onGameBoard: () -> Unit = {},
+) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   // Snapshot state, read only in the draw phase of the canvases that follow it.
   val motionTick = viewModel.motionTick
@@ -201,6 +213,13 @@ fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewM
   var guideOpen by rememberSaveable { mutableStateOf(false) }
   var confirmQuit by rememberSaveable { mutableStateOf(false) }
   val game = state.game
+  val lesson = state.lesson
+  val leaveLesson = { nextLock: LockModel?, then: () -> Unit ->
+    touch.router.letGo()
+    // Where to go first: the bench only stays on screen while it is borrowed or the sandbox's.
+    then()
+    viewModel.onLessonQuit(nextLock)
+  }
   val quitGame = {
     touch.router.letGo()
     confirmQuit = false
@@ -215,6 +234,7 @@ fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewM
   // away by one: back asks first. The guide, when open, takes back for itself.
   BackHandler {
     when {
+      lesson != null -> leaveLesson(null, onHome)
       game == null -> onHome()
       confirmQuit -> confirmQuit = false
       game.result != null -> quitGame()
@@ -238,7 +258,9 @@ fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewM
     juice = juice,
     onPlaced = layout::place,
     topBar = {
-      if (game != null) {
+      if (lesson != null) {
+        LessonTopBar(state = state, lesson = lesson, onSwapHands = swapHands, onLeave = { leaveLesson(null, onHome) })
+      } else if (game != null) {
         GameTopBar(
           state = state,
           game = game,
@@ -269,7 +291,15 @@ fun LockBenchRoute(onHome: () -> Unit, viewModel: LockBenchViewModel = koinViewM
       }
     },
     overlays = {
-      if (game != null) {
+      if (lesson != null) {
+        LessonOverlays(
+          lesson = lesson,
+          onTrainer = { leaveLesson(LockModel.Trainer, onSandbox) },
+          onGame = { leaveLesson(null, onGameBoard) },
+          onDone = { leaveLesson(null, onHome) },
+          onPlaced = layout::place,
+        )
+      } else if (game != null) {
         GameOverlays(
           game = game,
           confirmQuit = confirmQuit,
@@ -363,6 +393,7 @@ fun BenchFrame(
     bottom = insets.calculateBottomPadding(),
   )
   val display = state.display()
+  val focus = state.lesson?.focus
 
   Box(modifier.fillMaxSize().background(BenchColors.Ink)) {
     scene(sceneInsets)
@@ -399,7 +430,8 @@ fun BenchFrame(
             .width(TensionZoneWidth)
             .reportBounds { onPlaced(HudPart.Wrench, it) }
             // Inside the reported bounds: the shake never moves the zone under a thumb.
-            .juiceShake(juice),
+            .juiceShake(juice)
+            .focusPulse(focus == HudPart.Wrench),
         )
         PickPad(
           geometry = geometry,
@@ -415,14 +447,16 @@ fun BenchFrame(
           blind = display.blind,
           showSetCount = display.showSetCount,
           tool = state.tool,
-          onTool = onTool.takeIf { state.hasRake },
+          // The lesson is hook only: no switch to a pick it will not take.
+          onTool = onTool.takeIf { state.hasRake && state.lesson == null },
           onToolSwitchPlaced = { onPlaced(HudPart.Tool, it) },
           juice = juice,
           modifier = zone
             .align(if (wrenchOnLeft) Alignment.BottomEnd else Alignment.BottomStart)
             .width(PickPadWidth)
             .reportBounds { onPlaced(HudPart.Pick, it) }
-            .juiceShake(juice),
+            .juiceShake(juice)
+            .focusPulse(focus == HudPart.Pick),
         )
       }
       // With no lock on the bench there is no pad, and no switch on it to keep touches off.

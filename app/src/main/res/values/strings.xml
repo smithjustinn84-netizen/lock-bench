@@ -205,4 +205,29 @@
     <string name="cd_explode_slider">Exploded view amount</string>
     <string name="cd_pick_pad">Pick pad. Slide across to move the pick along the keyway and slide up to lift its tip. With the hook, tap a column to lift that pin to the shear line. With the rake, scrub across and back.</string>
     <string name="cd_render_stats">Render stats. %1$s</string>
+    <!-- The first lesson. Name the zones, never a thumb: the hands can be swapped. -->
+    <string name="home_learn">LEARN</string>
+    <string name="home_learn_blurb">New to picking? Open your first lock, one step at a time.</string>
+    <string name="home_learn_again">LEARN AGAIN</string>
+    <string name="lesson_progress">LESSON %1$d / %2$d</string>
+    <string name="lesson_leave">LEAVE</string>
+    <string name="lesson_step_tension">Pull down in the WRENCH zone, gently. That turns the plug against the pins.</string>
+    <string name="lesson_step_probe">Slide across the PICK pad to run the pick in and out under the pins.</string>
+    <string name="lesson_step_find">Keep tension on and touch each pin. One feels stiff: that pin is binding.</string>
+    <string name="lesson_step_set">Lift the binding pin slowly, sliding up on the PICK pad, until it clicks.</string>
+    <string name="lesson_step_finish">It set, and the plug turned a little. Another pin binds now. Find it, set it, and set every pin.</string>
+    <string name="lesson_stuck_tension">Put your thumb anywhere in the WRENCH zone and drag it down a little way.</string>
+    <string name="lesson_stuck_probe">Slide sideways along the pad. You will feel a bump as the pick passes under each pin.</string>
+    <string name="lesson_stuck_find">A pin that gives is free on its spring. The stiff one, with a firm bump, is the one the plug is pinching.</string>
+    <string name="lesson_stuck_set">Keep the tension light. Lift a little at a time and listen for the click.</string>
+    <string name="lesson_stuck_finish">Touch each pin again: the stiff one has moved. The marked pin is the one binding.</string>
+    <string name="lesson_snag_overset">Too far: that pin went past the line and jammed. Ease the wrench and it slips back.</string>
+    <string name="lesson_snag_dropped">You let go of the wrench, so the pins fell. Pull again and start over.</string>
+    <string name="lesson_snag_seized">Too hard: the pin will not move. Ease off the wrench a little.</string>
+    <string name="lesson_done_short">Open. Every pin is at the shear line.</string>
+    <string name="lesson_done_title">YOU PICKED IT</string>
+    <string name="lesson_done_body">That is single-pin picking: hold tension, find the binding pin, set it, and do it again. The trainer has spools in it, which fight back.</string>
+    <string name="lesson_try_trainer">TRY THE TRAINER</string>
+    <string name="lesson_play_game">PLAY THE GAME</string>
+    <string name="lesson_done">DONE</string>
 </resources>

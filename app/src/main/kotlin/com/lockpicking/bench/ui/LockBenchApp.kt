@@ -14,7 +14,7 @@ import com.lockpicking.bench.ui.game.GameSetupRoute
 import com.lockpicking.bench.ui.home.HomeScreen
 import org.koin.compose.viewmodel.koinViewModel
 
-/** Where in the app the user is. Three places do not need a navigation library. */
+/** Where in the app the user is. Three places do not need a navigation library; the lesson is the view model's. */
 private enum class AppScreen {
   /** The start screen: sandbox or game. */
   Home,
@@ -42,13 +42,23 @@ fun LockBenchApp(viewModel: LockBenchViewModel = koinViewModel()) {
   val home = { screen = AppScreen.Home }
   when {
     // A borrowed bench is shown whatever was last saved here: it is left through the view model.
-    state.borrowed || screen == AppScreen.Sandbox -> LockBenchRoute(onHome = home, viewModel = viewModel)
+    state.borrowed || screen == AppScreen.Sandbox -> LockBenchRoute(
+      onHome = home,
+      viewModel = viewModel,
+      onSandbox = { screen = AppScreen.Sandbox },
+      onGameBoard = { screen = AppScreen.Game },
+    )
 
     screen == AppScreen.Game -> {
       BackHandler(onBack = home)
       GameSetupRoute(onPlay = viewModel::onGameStarted, onDaily = viewModel::onDailyStarted, onBack = home)
     }
 
-    else -> HomeScreen(onSandbox = { screen = AppScreen.Sandbox }, onGame = { screen = AppScreen.Game })
+    else -> HomeScreen(
+      onSandbox = { screen = AppScreen.Sandbox },
+      onGame = { screen = AppScreen.Game },
+      onLearn = viewModel::onLessonStarted,
+      lessonDone = state.lessonDone,
+    )
   }
 }

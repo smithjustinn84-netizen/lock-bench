@@ -532,7 +532,8 @@ class LockBenchViewModel(
     _uiState.update { state ->
       val game = state.game ?: return@update state
       val next = transform(game)
-      state.copy(mode = BenchMode.Game(next), presetResetKey = if (next.camera != game.camera) state.presetResetKey + 1 else state.presetResetKey)
+      val moved = next.camera != game.camera
+      state.copy(mode = BenchMode.Game(next), presetResetKey = if (moved) state.presetResetKey + 1 else state.presetResetKey)
     }
   }
 

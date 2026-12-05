@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.lockpicking.bench.R
 import com.lockpicking.bench.domain.game.GameTier
 import com.lockpicking.bench.domain.model.LockModel
+import com.lockpicking.bench.ui.components.BenchButton
 import com.lockpicking.bench.ui.components.Panel
 import com.lockpicking.bench.ui.components.Vignette
 import com.lockpicking.bench.ui.components.arrive
@@ -40,13 +42,25 @@ import com.lockpicking.bench.ui.theme.BenchType
 
 private val LockArtSize = 64.dp
 private val CrestArtSize = 48.dp
+private val LearnAgainWidth = 150.dp
+
+/** Until the lesson is done its card is the widest: it is where a new player should start. */
+private const val LEARN_WEIGHT = 1.2f
 
 /**
- * Where the app opens: the two things there are to do. The sandbox is the open bench, for
- * learning with everything on show; the game is picking blind against the clock.
+ * Where the app opens: the things there are to do. The lesson opens a first lock one step at a
+ * time; the sandbox is the open bench, for learning with everything on show; the game is
+ * picking blind against the clock. Until the lesson is done ([lessonDone]) it comes first, as
+ * a card of its own; after that it is a key by the title.
  */
 @Composable
-fun HomeScreen(onSandbox: () -> Unit, onGame: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(
+  onSandbox: () -> Unit,
+  onGame: () -> Unit,
+  onLearn: () -> Unit,
+  lessonDone: Boolean,
+  modifier: Modifier = Modifier,
+) {
   Box(modifier.fillMaxSize().background(BenchColors.Ink)) {
     Vignette()
     Column(
@@ -56,8 +70,25 @@ fun HomeScreen(onSandbox: () -> Unit, onGame: () -> Unit, modifier: Modifier = M
         .padding(horizontal = 24.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Text(stringResource(R.string.bench_title), style = BenchType.Label, color = BenchColors.Dim)
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.bench_title), style = BenchType.Label, color = BenchColors.Dim, modifier = Modifier.weight(1f))
+        if (lessonDone) {
+          Row(Modifier.width(LearnAgainWidth)) {
+            BenchButton(stringResource(R.string.home_learn_again), onClick = onLearn)
+          }
+        }
+      }
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (!lessonDone) {
+          ModeCard(
+            title = stringResource(R.string.home_learn),
+            blurb = stringResource(R.string.home_learn_blurb),
+            art = listOf(LockModel.Laminated.thumbnail),
+            artSize = LockArtSize,
+            onClick = onLearn,
+            modifier = Modifier.weight(LEARN_WEIGHT).fillMaxHeight(),
+          )
+        }
         ModeCard(
           title = stringResource(R.string.home_sandbox),
           blurb = stringResource(R.string.home_sandbox_blurb),
