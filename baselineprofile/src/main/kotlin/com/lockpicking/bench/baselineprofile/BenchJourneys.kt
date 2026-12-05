@@ -23,6 +23,11 @@ private val GAME_CARD = By.textStartsWith("GAME")
 // An open tier on the setup board: cd_setup_play. A locked tier's description does not start so.
 private val OPEN_TIER = By.descStartsWith("Play ")
 
+// The swap toggle (control_swap): on the game's top bar, and in the sandbox's drawer, which
+// the drawer button (control_menu, BENCH) opens. Exact text: the title is LOCK BENCH.
+private val SWAP_HANDS = By.text("SWAP HANDS")
+private val DRAWER = By.text("BENCH")
+
 private const val BENCH_TIMEOUT_MS = 15_000L
 
 // A swipe is ~5 ms a step: these are deliberate thumb strokes, not flings.
@@ -75,6 +80,24 @@ internal fun MacrobenchmarkScope.pickTheLock() {
     pad.stroke(fromX = FAR, fromY = MIDDLE, toX = NEAR, toY = MIDDLE)
   }
   device.waitForIdle()
+}
+
+/**
+ * Swaps the hands and back, which saves the choice. A fresh install has no prefs file, and
+ * nothing else the journeys do writes one, so without this every cold start reads an empty
+ * file and the profile misses DataStore's decoding of a filled one, which every player who
+ * has changed anything pays for at start-up. Run it last: the next iteration's cold start is
+ * the one it is for.
+ */
+internal fun MacrobenchmarkScope.keepAChoice() {
+  if (!device.hasObject(SWAP_HANDS)) {
+    checkNotNull(device.findObject(DRAWER)) { "No swap toggle and no drawer to find one in" }.click()
+    check(device.wait(Until.hasObject(SWAP_HANDS), BENCH_TIMEOUT_MS)) { "The drawer never drew its swap toggle" }
+  }
+  repeat(2) {
+    device.findObject(SWAP_HANDS).click()
+    device.waitForIdle()
+  }
 }
 
 private fun MacrobenchmarkScope.zone(selector: BySelector): ZoneStroke {

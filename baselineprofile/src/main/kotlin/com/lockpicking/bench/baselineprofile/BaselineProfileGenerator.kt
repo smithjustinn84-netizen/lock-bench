@@ -26,6 +26,7 @@ class BaselineProfileGenerator {
     pressHome()
     startActivityAndWait()
     waitForBench()
+    keepAChoice()
   }
 
   @Test
@@ -34,6 +35,7 @@ class BaselineProfileGenerator {
     startActivityAndWait()
     waitForBench()
     pickTheLock()
+    keepAChoice()
   }
 
   @Test
@@ -42,5 +44,6 @@ class BaselineProfileGenerator {
     startActivityAndWait()
     waitForGame()
     pickTheLock()
+    keepAChoice()
   }
 }
