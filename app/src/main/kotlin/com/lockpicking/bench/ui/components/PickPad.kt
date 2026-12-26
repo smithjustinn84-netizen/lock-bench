@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -191,7 +192,7 @@ fun PickPad(
       // per size; each frame only rewinds and redraws the paths.
       Spacer(
         Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp).drawWithCache {
-          val ink = PadInk(this, geometry, keyway, size.height - 14.dp.toPx(), count)
+          val ink = PadInk(this, geometry, keyway, size.width, size.height - 14.dp.toPx(), count)
           val scale = ink.scale
           val label = measurer.measure(
             setLabel,
@@ -238,7 +239,14 @@ val PickPadInset = 10.dp
  * a path per key pin and per spring, rewound and rebuilt as the pins move, and the strokes and
  * dash that never change.
  */
-private class PadInk(density: Density, val geometry: LockGeometry, val keyway: Keyway, drawable: Float, pinCount: Int) {
+private class PadInk(
+  density: Density,
+  val geometry: LockGeometry,
+  val keyway: Keyway,
+  private val width: Float,
+  drawable: Float,
+  private val pinCount: Int,
+) {
   val scale = StackScale(geometry, drawable)
 
   /** Width of a pin, in canvas pixels. */
@@ -251,6 +259,29 @@ private class PadInk(density: Density, val geometry: LockGeometry, val keyway: K
   val rakeStroke: Stroke
   val ringStroke: Stroke
   val shearDash: PathEffect
+
+  /** Each column's pins, as turned metal. By column, because a gradient is laid out in canvas pixels. */
+  val nickel = turned(BenchColors.NickelLight)
+  val brass = turned(BenchColors.Brass)
+  val setMetal = turned(BenchColors.Set)
+  val faultMetal = turned(BenchColors.Fault)
+  val bronze = turned(BenchColors.Bronze)
+
+  /**
+   * A round bar of [metal] in every column, lit from the left like the lock beside it: a hard
+   * highlight, a dark core, and a little light back round the far edge.
+   */
+  private fun turned(metal: Color): List<Brush> = List(pinCount) { i ->
+    val left = width * keyway.depthOf(i) - pinWidth / 2f
+    Brush.horizontalGradient(
+      *Array(TurnedLight.size) { k ->
+        val (at, light) = TurnedLight[k]
+        at to if (light < 0f) lerp(metal, Color.Black, -light) else lerp(metal, Color.White, light)
+      },
+      startX = left,
+      endX = left + pinWidth,
+    )
+  }
 
   /** The bore: lit at the top of the bible, darker down into the plug. */
   val chamberFill = Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x0AFFFFFF)))
@@ -356,6 +387,13 @@ private const val KEY_TIP_HALF_WIDTH = 0.18f
 private const val SPOOL_WAIST_INSET = 0.22f
 private const val SERRATION_NICK = 0.2f
 
+/**
+ * The light across a turned pin, left edge to right: how far across, and how far the metal goes
+ * towards white there, or below zero towards black.
+ */
+private val TurnedLight =
+  listOf(0f to -0.55f, 0.16f to 0f, 0.27f to 0.75f, 0.38f to 0f, 0.74f to -0.52f, 0.90f to -0.62f, 1f to -0.30f)
+
 private const val SPRING_TURNS = 6
 
 /** Half the spring's zigzag width, as a share of the pin's width. */
@@ -448,17 +486,19 @@ private fun DrawScope.drawPinStack(i: Int, pins: LockReadout, ink: PadInk, isBin
   // Spring, from the roof of the bible down to the driver.
   drawSpring(i, ink, cx, scale.y(geometry.chamberTop), scale.y(driverTop))
 
-  val driverColor = when (state) {
-    PinState.Set -> BenchColors.Set
-    PinState.Overset -> BenchColors.Fault
-    PinState.Resting -> BenchColors.Nickel
+  val driverMetal = when (state) {
+    PinState.Set -> ink.setMetal
+    PinState.Overset -> ink.faultMetal
+    PinState.Resting -> ink.nickel
   }
   val driverHeight = scale.y(driverBase) - scale.y(driverTop)
-  drawRoundRect(driverColor, Offset(left + cocked, scale.y(driverTop)), Size(pinWidth, driverHeight - 1f), CornerRadius(1.5.dp.toPx()))
-  drawSheen(left + cocked, scale.y(driverTop), driverHeight - 1f, pinWidth)
+  // Moved, not redrawn: the shading is fixed to the column.
+  translate(left = cocked) {
+    drawRoundRect(driverMetal[i], Offset(left, scale.y(driverTop)), Size(pinWidth, driverHeight - 1f), CornerRadius(1.5.dp.toPx()))
+  }
   drawDriverCuts(spec, left + cocked, scale.y(driverBase), scale.y(driverTop), ink)
 
-  val keyColor = if (state == PinState.Overset) BenchColors.Fault else BenchColors.Brass
+  val keyMetal = if (state == PinState.Overset) ink.faultMetal else ink.brass
   val keyPath = ink.keyPaths[i].apply {
     rewind()
     // Tapered tip at the bottom, as on the model.
@@ -471,8 +511,7 @@ private fun DrawScope.drawPinStack(i: Int, pins: LockReadout, ink: PadInk, isBin
     lineTo(left, scale.y(keyBase) - taper)
     close()
   }
-  drawPath(keyPath, keyColor)
-  drawSheen(left, scale.y(keyTop) + 1f, scale.y(keyBase) - scale.y(keyTop) - KEY_SHEEN_TRIM * scale.unit, pinWidth)
+  drawPath(keyPath, keyMetal[i])
 
   drawMarker(cx, state, isBinding, isSelected, ink)
 }
@@ -573,7 +612,7 @@ private fun DrawScope.drawSpring(i: Int, ink: PadInk, cx: Float, top: Float, bot
     }
     lineTo(cx, bottom)
   }
-  drawPath(path, BenchColors.Bronze, style = ink.springStroke)
+  drawPath(path, ink.bronze[i], style = ink.springStroke)
 }
 
 private fun lerpColor(a: Color, b: Color, t: Float): Color = lerp(a, b, t.coerceIn(0f, 1f))
@@ -589,12 +628,6 @@ private const val SET_SPARK_LIFE = 0.55f
 private const val COUNT_SCALE = 1.45f
 private const val BINDING_GLOW_ALPHA = 0.16f
 private const val MARKER_HALO_ALPHA = 0.25f
-private const val SHEEN_ALPHA = 0.32f
-private const val SHEEN_LEFT = 0.18f
-private const val SHEEN_WIDTH = 0.16f
-
-/** The key pin's sheen stops short of its tapered tip. */
-private const val KEY_SHEEN_TRIM = 0.014f
 
 private val SetSparkColors = listOf(BenchColors.Set, Color(0xFFB8F5D0), Color.White, BenchColors.BrassLight)
 
@@ -620,16 +653,6 @@ private class PadAnchors {
       sparkSize = 2.dp.toPx()
     }
   }
-}
-
-/** A light stripe down the left of a pin, so it reads as a turned cylinder and not a flat bar. */
-private fun DrawScope.drawSheen(left: Float, top: Float, height: Float, pinWidth: Float) {
-  if (height <= 0f) return
-  drawRect(
-    Color.White.copy(alpha = SHEEN_ALPHA),
-    Offset(left + pinWidth * SHEEN_LEFT, top + 1f),
-    Size(pinWidth * SHEEN_WIDTH, height - 2f),
-  )
 }
 
 /** The ring and the word that rise off a column as its pin sets. [t] runs 0..1 and is done at 1. */

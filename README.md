@@ -180,19 +180,24 @@ app/src/main/kotlin/com/lockpicking/bench/
                           touch routing, haptics and sound
     game/                 GameSession, the game's setup screen and its HUD
     lesson/               the first lesson's coach card, end card and zone outline
-    bench/scene/          SceneView scene and LockRig, which poses the glTF nodes
+    bench/scene/          SceneView scene: LockRig poses the glTF nodes, BenchLights moves the
+                          light, BenchLook sets the post-processing
     components/           pick pad, tension zone, control drawer, status block, stats pill
     theme/                colours, type and BenchTheme
 app/src/main/assets/
   models/                 laminated_padlock.glb, cutaway_padlock.glb (the trainer),
-                          brass_padlock.glb, alloy_5pin_padlock.glb
+                          brass_padlock.glb, alloy_5pin_padlock.glb, and stage.glb, the bench
+                          they stand on and the room behind it
   environments/studio.hdr
 docs/
   LOCKSPORT.md            what the parts are and why picking works
 tools/
-  build_padlock.py        Blender script that generates the padlock models
+  build_padlock.py        Blender script that generates the padlock models and the stage
   make_studio_hdr.py      paints the studio lighting HDR
   inspect_glb.py          checks a .glb against the node contract
+scripts/
+  render_home_art.py      Blender script that renders the start screen's card art
+  render_lock_thumbnails.py  Blender script that renders the lock thumbnails
 ```
 
 ## Building
@@ -231,7 +236,7 @@ ktlint rules live in the root `build.gradle.kts` (mirrored in `.editorconfig` fo
 
 ### Regenerating the assets
 
-The models and the lighting are generated from scripts, so you can change them in code. This builds every lock; name one after `--` (`laminated`, `trainer`, `brass` or `alloy5`) to build just that one:
+The models and the lighting are generated from scripts, so you can change them in code. This builds every lock and the stage; name one after `--` (`laminated`, `trainer`, `brass`, `alloy5` or `stage`) to build just that one:
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py
@@ -251,9 +256,24 @@ lockbench["build"]("alloy5", live=True)
 
 A lock is a set of dimensions in `LOCKS` at the top of the script and, if it needs one, a housing in `BODY_BUILDERS`. The app reads the pin count and each stack's travel from the model, so a new lock needs a .glb, an entry in `LockModel` and a path in `AssetPaths`.
 
+The light is a dark room with panels in it, listed in `LIGHTS`:
+
 ```bash
 python3 tools/make_studio_hdr.py
 ```
+
+The start screen's card art and the lock thumbnails are renders of the same models under the same light. Render them again after changing either. They need `cwebp` on the PATH:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/render_home_art.py
+```
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/render_lock_thumbnails.py
+```
+
+Check a lock model before you ship it:
+
 
 ```bash
 python3 tools/inspect_glb.py app/src/main/assets/models/alloy_5pin_padlock.glb

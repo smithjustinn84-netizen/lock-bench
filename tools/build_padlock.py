@@ -1,5 +1,6 @@
 """
-Generates the Lock Bench padlocks: one cutaway .glb per lock, with procedural PBR surface maps.
+Generates the Lock Bench padlocks, one cutaway .glb per lock, and the stage they stand on, all
+with procedural PBR surface maps.
 
     laminated      laminated_padlock.glb      riveted laminated steel: 4 standard pins,
                                               nothing to trip on
@@ -7,8 +8,10 @@ Generates the Lock Bench padlocks: one cutaway .glb per lock, with procedural PB
     brass          brass_padlock.glb          solid brass: 4 pins, two mushrooms
     alloy5         alloy_5pin_padlock.glb     solid red anodized aluminium: 5 pins,
                                               serrated and spool drivers
+    stage          stage.glb                  the polished black bench and the dark workshop
+                                              behind it, shared by every lock
 
-Run headless. With no names it builds every lock:
+Run headless. With no names it builds every lock and the stage:
     /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py
     /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/build_padlock.py -- laminated
 
@@ -34,7 +37,13 @@ Node contract (names are looked up from Kotlin, see LockRig.kt). N is the lock's
     Spring_1..N                       origin at the top of the bible; scale Y to compress
     HookPick                          origin at the hook tip
     RakePick                          origin at the top of the lead peak; put away at the same spot
-    Bench                             shadow-catching locksmith pinning mat
+
+The housing carries two material variants, "solid" and "ghost" in that order: the same materials,
+opaque and blended. Only opaque surfaces get ambient occlusion, so the app draws the solid ones
+and swaps to the ghosts just while the housing is see-through.
+
+The stage's nodes are Bench (the polished top: blended, so the mirrored lock the app stands under
+it shows through as a reflection), Inlay (its brass ring) and Backdrop (unlit, never in shadow).
 
 The mechanical numbers Kotlin needs travel in glTF node `extras`, so this file is the only
 place they are written down.
@@ -46,6 +55,7 @@ import math
 import os
 import struct
 import sys
+import tempfile
 
 import bmesh
 import bpy
@@ -106,6 +116,7 @@ KEYWAY_OUTLINE = [
     (-0.019, -0.034),
     (-KEYWAY_HALF_W, -0.036),
 ]
+MARKING = "No.2"                       # what is etched into the housing, under the maker's name
 WINDOW_Z = 0.100                       # cutaway window half length
 WINDOW_TOP = CHAMBER_TOP + 0.015       # how high the window is cut
 SHACKLE_X = 0.15
@@ -121,6 +132,13 @@ RAKE_DEPTH = 0.014
 RAKE_PEAKS = 3
 RAKE_SHANK_DROP = 0.018
 
+# The stage every lock stands on. Its top is a hair under the housings' flat bottoms.
+BENCH_R = 2.6
+BENCH_Y = BODY_Y0 - 0.0006
+INLAY_R = 0.62
+BACKDROP_R = 2.5
+BACKDROP_H = 2.6
+
 _TRAINER = {k: copy.deepcopy(v) for k, v in dict(globals()).items()
             if k.isupper() and k not in ("ROOT", "MODELS", "STUDIO_HDR", "TO_BLENDER", "FROM_BLENDER")}
 
@@ -131,6 +149,7 @@ LOCKS = {
     "laminated": dict(
         FILE="laminated_padlock.glb",
         BODY_STYLE="laminated",
+        MARKING="No.1",
         BODY_X=0.235, BODY_Z=0.13,
         KEY_PIN_LEN=[0.058, 0.070, 0.050, 0.064],
         SPOOLS=set(),
@@ -156,6 +175,7 @@ LOCKS = {
         FILE="brass_padlock.glb",
         BODY_STYLE="block",
         BLOCK_FINISH="brass",
+        MARKING="No.3",
         BODY_X=0.215, BODY_Z=0.13,
         KEY_PIN_LEN=[0.066, 0.054, 0.072, 0.060],
         SPOOLS=set(),
@@ -166,6 +186,7 @@ LOCKS = {
     "alloy5": dict(
         FILE="alloy_5pin_padlock.glb",
         BODY_STYLE="block",
+        MARKING="No.4",
         BODY_X=0.19, BODY_Z=0.15,
         BODY_Y1=0.34,
         PLUG_Z0=-0.145, PLUG_Z1=0.155,
@@ -326,7 +347,7 @@ def _make_image(name, rgb, colorspace="Non-Color"):
     return img
 
 
-def make_anodized_maps(size=256):
+def make_anodized_maps(size=512):
     """Bead-blasted Type-III anodized aluminum: fine isotropic micro-grain."""
     rng = np.random.default_rng(101)
     fine = rng.standard_normal((size, size)).astype(np.float32)
@@ -356,7 +377,7 @@ def make_milled_maps(size=256):
     return _make_image("tex_milled_rgh", gray), _make_image("tex_milled_nrm", normal)
 
 
-def make_brushed_metal_maps(size=256):
+def make_brushed_metal_maps(size=512):
     """Shared lathe-turned / brushed metal grain (streaks along U, subtle turning bands along V).
     Shared across brass, pins, nickel silver, hardened steel, and tool steel using each
     material's glTF roughnessFactor and UV scale to differentiate polish."""
@@ -373,6 +394,37 @@ def make_brushed_metal_maps(size=256):
     return _make_image("tex_brushed_rgh", gray), _make_image("tex_brushed_nrm", normal)
 
 
+def make_perlage_maps(size=512, across=14):
+    """Perlage, the watchmaker's finish: rows of small overlapping spots, each ground with a
+    spinning peg. Every spot is dished and ringed with fine grooves, so each one catches the light
+    at its own angle and a flat sectioned face glitters as the camera goes round it."""
+    pitch = size / across
+    radius = pitch * 0.72                    # bigger than the pitch: each spot laps the last
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    nx = np.zeros((size, size), dtype=np.float32)
+    ny = np.zeros((size, size), dtype=np.float32)
+    rough = np.full((size, size), 0.8, dtype=np.float32)
+    for row in range(across):
+        for col in range(across):
+            cx = (col + (0.5 if row % 2 else 0.0)) * pitch
+            cy = row * pitch
+            # Wrapped, so the pattern tiles.
+            dx = (xx - cx + size / 2) % size - size / 2
+            dy = (yy - cy + size / 2) % size - size / 2
+            r = np.sqrt(dx * dx + dy * dy)
+            inside = r < radius
+            u = r / radius
+            tilt = 0.10 * u + 0.09 * np.sin(u * 2 * math.pi * 4.0)
+            safe = np.maximum(r, 1e-3)
+            nx = np.where(inside, dx / safe * tilt, nx)
+            ny = np.where(inside, dy / safe * tilt, ny)
+            rough = np.where(inside, 0.72 + 0.10 * np.sin(u * 2 * math.pi * 4.0) + 0.16 * u ** 6, rough)
+    inv = 1.0 / np.sqrt(nx * nx + ny * ny + 1.0)
+    normal = np.stack((nx * inv * 0.5 + 0.5, ny * inv * 0.5 + 0.5, inv * 0.5 + 0.5), axis=-1)
+    gray = np.stack((rough, rough, rough), axis=-1)
+    return _make_image("tex_perlage_rgh", gray), _make_image("tex_perlage_nrm", normal)
+
+
 def make_grip_maps(size=256):
     """Fine stippled polymer grip texture for the hook pick handle."""
     rng = np.random.default_rng(505)
@@ -386,62 +438,105 @@ def make_grip_maps(size=256):
     return _make_image("tex_grip_rgh", gray), _make_image("tex_grip_nrm", normal)
 
 
-def make_bench_maps(size=512):
-    """Locksmith silicone pinning mat: deep obsidian-charcoal rubber with subtle technical grid,
-    concentric calibration rings, brass cardinal ticks, and a soft perimeter vignette."""
-    rng = np.random.default_rng(606)
-    pebble = _tile_smooth(rng.standard_normal((size, size)).astype(np.float32), 1, 1, passes=1)
-    pebble = (pebble - pebble.min()) / (pebble.max() - pebble.min() + 1e-8)
+def _hash_noise(size_y, size_x, cell, rng):
+    """Smooth periodic value noise with features `cell` pixels across, 0..1."""
+    n = rng.random((max(2, size_y // cell), max(2, size_x // cell))).astype(np.float32)
+    ys = np.linspace(0, n.shape[0], size_y, endpoint=False)
+    xs = np.linspace(0, n.shape[1], size_x, endpoint=False)
+    y0, x0 = ys.astype(int), xs.astype(int)
+    fy, fx = (ys - y0)[:, None], (xs - x0)[None, :]
+    fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx)
+    y1, x1 = (y0 + 1) % n.shape[0], (x0 + 1) % n.shape[1]
+    top = n[y0][:, x0] * (1 - fx) + n[y0][:, x1] * fx
+    bot = n[y1][:, x0] * (1 - fx) + n[y1][:, x1] * fx
+    return (top * (1 - fy) + bot * fy).astype(np.float32)
 
-    lin = np.linspace(-0.75, 0.75, size, dtype=np.float32)
+
+def make_bench_maps(size=1024):
+    """The bench top: polished black stone. The colour is nearly nothing, with a cloudy vein in it;
+    the alpha is how much of the reflection under it is held back, all of it by the far edge."""
+    rng = np.random.default_rng(606)
+    lin = np.linspace(-BENCH_R, BENCH_R, size, dtype=np.float32)
     gx, gz = np.meshgrid(lin, lin)
     r = np.sqrt(gx * gx + gz * gz)
-    ang = np.arctan2(gz, gx)
+    cloud = 0.6 * _hash_noise(size, size, 64, rng) + 0.4 * _hash_noise(size, size, 16, rng)
+    vein = np.clip(1.0 - np.abs(cloud - 0.5) / 0.018, 0.0, 1.0) * 0.35
+    fade = np.clip(1.0 - r / BENCH_R, 0.0, 1.0) ** 0.8
+    v = (0.050 + 0.055 * cloud + 0.10 * vein) * fade
+    # A soft pool of shade where a lock stands: a blended surface gets no ambient occlusion.
+    d = np.sqrt((np.maximum(np.abs(gx) - 0.17, 0.0)) ** 2 + (np.maximum(np.abs(gz) - 0.09, 0.0)) ** 2)
+    v = v * (1.0 - 0.75 * np.exp(-(d / 0.07) ** 1.3))
+    alpha = 0.70 + 0.30 * np.clip((r - 0.30) / 0.75, 0.0, 1.0) ** 0.8
+    # Past the light it dissolves into the dark, sheen and all: no hard horizon against the wall.
+    out = np.clip((r - 1.05) / 1.25, 0.0, 1.0)
+    alpha = alpha * (1.0 - out * out * (3.0 - 2.0 * out))
+    rgba = np.stack((v * 0.94, v * 0.97, v * 1.08, alpha), axis=-1).astype(np.float32)
+    img = bpy.data.images.new("tex_bench_base", width=size, height=size, alpha=True, float_buffer=False)
+    img.colorspace_settings.name = "sRGB"
+    img.pixels.foreach_set(np.clip(rgba, 0.0, 1.0).ravel())
+    img.pack()
+    return img
 
-    # Deep matte charcoal rubber fading smoothly toward the dark #0B0D10 backdrop near the rim.
-    vig = 1.0 - np.clip((r - 0.18) / 0.56, 0.0, 1.0) ** 1.45
-    base_v = 0.008 + 0.018 * vig + (pebble - 0.5) * 0.003
-    col = np.stack((base_v * 0.90, base_v * 0.96, base_v * 1.12), axis=-1)
 
-    # Subtle 10mm (0.10 unit) precision grid inside r < 0.62.
-    inside = np.clip((0.62 - r) / 0.10, 0.0, 1.0)
-    dx10 = np.abs(((gx + 0.05) % 0.10) - 0.05)
-    dz10 = np.abs(((gz + 0.05) % 0.10) - 0.05)
-    line_w = 0.0022
-    grid = np.maximum(
-        np.clip(1.0 - dx10 / line_w, 0.0, 1.0),
-        np.clip(1.0 - dz10 / line_w, 0.0, 1.0),
-    ) * inside
+def make_backdrop_map(width=2048, height=1024):
+    """The workshop behind the bench, far out of focus: a dark wall, a warm pool of lamplight low
+    behind the lock and a scatter of soft round lights. The blur is painted in, so it is free.
+    U runs round the wall from -Z, V up it."""
+    rng = np.random.default_rng(77)
+    u = (np.arange(width, dtype=np.float32) + 0.5) / width
+    v = (np.arange(height, dtype=np.float32) + 0.5) / height
+    uu, vv = np.meshgrid(u, v)
+    cloud = 0.55 * _hash_noise(height, width, 256, rng) + 0.45 * _hash_noise(height, width, 96, rng)
+    base = np.stack((0.0135 + 0.006 * cloud, 0.0160 + 0.007 * cloud, 0.0230 + 0.011 * cloud), axis=-1)
+    base *= (0.35 + 0.65 * np.exp(-((vv - 0.30) / 0.34) ** 2))[..., None]
 
-    axis_mask = np.maximum(
-        np.clip(1.0 - np.abs(gx) / 0.0028, 0.0, 1.0),
-        np.clip(1.0 - np.abs(gz) / 0.0028, 0.0, 1.0),
-    ) * inside
+    def wrap(du):
+        return (du + 0.5) % 1.0 - 0.5
 
-    # Concentric technical reticle rings around the padlock.
-    ring1 = np.clip(1.0 - np.abs(r - 0.34) / 0.0025, 0.0, 1.0)
-    ring2 = np.clip(1.0 - np.abs(r - 0.54) / 0.0023, 0.0, 1.0)
-    tick_ang = np.abs(((ang + math.pi / 24.0) % (math.pi / 12.0)) - math.pi / 24.0) * r
-    ticks = np.clip(1.0 - tick_ang / 0.0024, 0.0, 1.0) * (r > 0.515) * (r < 0.542)
-    card_ang = np.abs(((ang + math.pi / 4.0) % (math.pi / 2.0)) - math.pi / 4.0) * r
-    cardinal = np.clip(1.0 - card_ang / 0.0038, 0.0, 1.0) * (r > 0.498) * (r < 0.546)
+    # Lamplight on the wall, wherever a camera preset looks: warm behind ISO and the cool side
+    # behind the keyway, so the lock's edge always has something to stand out against.
+    for u0, v0, su, sv, rgb in (
+        (0.158, 0.22, 0.10, 0.20, (0.190, 0.092, 0.034)),
+        (0.260, 0.18, 0.09, 0.17, (0.150, 0.078, 0.034)),
+        (0.000, 0.24, 0.10, 0.20, (0.046, 0.074, 0.128)),
+        (0.920, 0.22, 0.09, 0.18, (0.120, 0.066, 0.034)),
+        (0.560, 0.22, 0.14, 0.20, (0.044, 0.062, 0.102)),
+    ):
+        g = np.exp(-(wrap(uu - u0) / su) ** 2 - ((vv - v0) / sv) ** 2)
+        base += g[..., None] * np.array(rgb, dtype=np.float32)
 
-    hairline = np.clip(grid * 0.45 + axis_mask * 0.42 + ring1 * 0.72 + ring2 * 0.78 + ticks * 0.72, 0.0, 1.0)
-    hair_rgb = np.array([0.095, 0.110, 0.138], dtype=np.float32)
-    brass_rgb = np.array([0.42, 0.31, 0.13], dtype=np.float32)
-    col = col * (1.0 - hairline[..., None] * 0.62) + hair_rgb * (hairline[..., None] * 0.62)
-    col = col * (1.0 - cardinal[..., None] * 0.72) + brass_rgb * (cardinal[..., None] * 0.72)
+    # Out-of-focus lights: flat discs with a brighter rim, as a lens draws them.
+    aspect = 2.0 * math.pi * BACKDROP_R / BACKDROP_H
+    palette = [(1.0, 0.56, 0.20), (1.0, 0.68, 0.34), (0.95, 0.42, 0.14), (0.40, 0.62, 1.0), (0.62, 0.78, 1.0)]
+    for _ in range(120):
+        cu, cv = rng.random(), 0.10 + 0.42 * rng.random() ** 1.3
+        rad = 0.014 + 0.030 * rng.random() ** 2
+        k = 0.030 + 0.170 * rng.random() ** 3
+        tint = np.array(palette[rng.choice(len(palette), p=[0.34, 0.26, 0.16, 0.14, 0.10])], dtype=np.float32)
+        d = np.sqrt((wrap(uu - cu) * aspect) ** 2 + (vv - cv) ** 2) / rad
+        disc = 1.0 / (1.0 + np.exp((d - 1.0) / 0.055))
+        rim = np.exp(-((d - 0.90) / 0.10) ** 2)
+        base += ((0.62 * disc + 0.38 * rim * disc) * k)[..., None] * tint
 
-    h = pebble * 0.85 - (ring1 + ring2) * 0.15
-    normal = _height_to_normal(h, strength=1.10)
-    rough = np.clip(0.96 + (pebble - 0.5) * 0.08 - hairline * 0.08, 0.86, 1.0)
-    gray = np.stack((rough, rough, rough), axis=-1)
-
-    return (
-        _make_image("tex_bench_base", col, colorspace="sRGB"),
-        _make_image("tex_bench_rgh", gray, colorspace="Non-Color"),
-        _make_image("tex_bench_nrm", normal, colorspace="Non-Color"),
-    )
+    # Falls away to the bench top's own dark where the two meet, so there is no horizon.
+    base *= np.clip(vv / 0.10, 0.0, 1.0)[..., None] ** 0.9 * 0.94 + 0.06
+    srgb = np.where(base <= 0.0031308, base * 12.92, 1.055 * np.maximum(base, 1e-6) ** (1 / 2.4) - 0.055)
+    # A little grain: eight bits of a gradient this dark would band without it.
+    srgb = srgb + (rng.random(srgb.shape).astype(np.float32) - 0.5) * (1.6 / 255.0)
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    rgba[..., :3] = np.clip(srgb, 0.0, 1.0)
+    img = bpy.data.images.new("tex_backdrop", width=width, height=height, alpha=False, float_buffer=False)
+    img.pixels.foreach_set(rgba.ravel())
+    # Through a file, so the exporter takes it for the JPEG it is.
+    path = os.path.join(tempfile.mkdtemp(), "tex_backdrop.jpg")
+    img.filepath_raw = path
+    img.file_format = "JPEG"
+    img.save(quality=93)
+    bpy.data.images.remove(img)
+    out = bpy.data.images.load(path)
+    out.name = "tex_backdrop"
+    out.pack()
+    return out
 
 
 # ── Mesh helpers (all in glTF space) ──────────────────────────────────────────────────────────
@@ -597,11 +692,7 @@ def apply_uvs(obj, mode="box", scale=4.0, center=(0.0, 0.0, 0.0)):
         gn = FROM_BLENDER.to_3x3() @ f.normal
         ax, ay, az = abs(gn.x), abs(gn.y), abs(gn.z)
 
-        if mode == "planar_bench":
-            for loop in f.loops:
-                p = FROM_BLENDER @ loop.vert.co
-                loop[uv_layer].uv = ((p.x + 0.75) / 1.50, (p.z + 0.75) / 1.50)
-        elif mode == "cyl_y":
+        if mode == "cyl_y":
             if ay > 0.82:
                 for loop in f.loops:
                     p = FROM_BLENDER @ loop.vert.co
@@ -707,8 +798,22 @@ def _bool_op(target, build, operation, material_index=0):
 
 
 def cut(target, build, material_index=0):
-    """Boolean-subtract a cutter built in glTF space. Cut faces take `material_index`."""
+    """Boolean-subtract a cutter built in glTF space. Cut faces take `material_index`.
+
+    The solver gives up without a word when a face of the cutter runs exactly through a ring of
+    vertices, and hands the target back whole. So a cut that takes nothing away is an error."""
+    before = _volume(target)
     _bool_op(target, build, "DIFFERENCE", material_index)
+    if before - _volume(target) < 1e-9:
+        raise RuntimeError(f"a cut took nothing off {target.name}: is a cutter's face on its vertices?")
+
+
+def _volume(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    volume = abs(bm.calc_volume())
+    bm.free()
+    return volume
 
 
 def join_objects(target, extra):
@@ -776,7 +881,8 @@ def finish(obj, origin, sharp_degrees=40.0, parent=None, parent_origin=(0.0, 0.0
 
 
 def material(name, rgb, metallic, roughness, alpha=1.0,
-             base_tex=None, rough_tex=None, normal_tex=None, normal_strength=0.20):
+             base_tex=None, rough_tex=None, normal_tex=None, normal_strength=0.20,
+             coat=0.0, coat_roughness=0.05):
     m = bpy.data.materials.new(name)
     assert m.name == name, f"a material called '{name}' is already open: materials are looked up by name"
     nt = m.node_tree
@@ -790,6 +896,10 @@ def material(name, rgb, metallic, roughness, alpha=1.0,
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Alpha"].default_value = alpha
+    if coat > 0.0:
+        # A clear lacquer over the finish: a sharp reflection riding on a soft one.
+        bsdf.inputs["Coat Weight"].default_value = coat
+        bsdf.inputs["Coat Roughness"].default_value = coat_roughness
 
     if base_tex is not None:
         tex = nt.nodes.new("ShaderNodeTexImage")
@@ -821,19 +931,20 @@ def material(name, rgb, metallic, roughness, alpha=1.0,
 # ── Materials ─────────────────────────────────────────────────────────────────────────────────
 
 def make_materials():
-    global M_ANODIZED, M_RAW_ALU, M_BIBLE_CAP, M_BRASS, M_PIN_BRASS, M_STEEL, M_NICKEL, M_BRONZE, M_TOOL, M_GRIP, M_BENCH
-    global M_LAMINATE, M_CUT_STEEL, M_RIVET, M_ANODIZED_RED, M_BODY_BRASS
+    global M_ANODIZED, M_RAW_ALU, M_BIBLE_CAP, M_BRASS, M_PIN_BRASS, M_STEEL, M_NICKEL, M_BRONZE, M_TOOL, M_GRIP
+    global M_LAMINATE, M_CUT_STEEL, M_RIVET, M_ANODIZED_RED, M_BODY_BRASS, M_PERLAGE, M_ETCH, M_ENAMEL
     # Generate compact deterministic procedural PBR textures (shared across metals to keep GLB small).
     TEX_ANOD_RGH, TEX_ANOD_NRM = make_anodized_maps()
     TEX_MILL_RGH, TEX_MILL_NRM = make_milled_maps()
     TEX_BRUSH_RGH, TEX_BRUSH_NRM = make_brushed_metal_maps()
     TEX_GRIP_RGH, TEX_GRIP_NRM = make_grip_maps()
-    TEX_BENCH_BASE, TEX_BENCH_RGH, TEX_BENCH_NRM = make_bench_maps()
+    TEX_PERL_RGH, TEX_PERL_NRM = make_perlage_maps()
 
     # Linear-space base colours. Metals carry their colour in F0, so these are reflectances.
     M_ANODIZED = material(
-        "Anodized_Aluminum", (0.075, 0.094, 0.140), 0.94, 0.44,
-        rough_tex=TEX_ANOD_RGH, normal_tex=TEX_ANOD_NRM, normal_strength=0.15,
+        "Anodized_Aluminum", (0.030, 0.085, 0.275), 0.96, 0.40,
+        rough_tex=TEX_ANOD_RGH, normal_tex=TEX_ANOD_NRM, normal_strength=0.12,
+        coat=1.0, coat_roughness=0.07,
     )
     M_RAW_ALU = material(
         "Milled_Aluminum", (0.64, 0.66, 0.69), 1.0, 0.40,
@@ -853,20 +964,30 @@ def make_materials():
         rough_tex=TEX_ANOD_RGH, normal_tex=TEX_ANOD_NRM, normal_strength=0.12,
     )
     M_ANODIZED_RED = material(
-        "Anodized_Red", (0.50, 0.016, 0.022), 0.94, 0.42,
-        rough_tex=TEX_ANOD_RGH, normal_tex=TEX_ANOD_NRM, normal_strength=0.15,
+        "Anodized_Red", (0.560, 0.012, 0.016), 0.96, 0.38,
+        rough_tex=TEX_ANOD_RGH, normal_tex=TEX_ANOD_NRM, normal_strength=0.12,
+        coat=1.0, coat_roughness=0.07,
     )
+    # The sectioned faces: what a cutaway is for, so they get the show finish.
+    M_PERLAGE = material(
+        "Perlage_Aluminum", (0.72, 0.74, 0.77), 1.0, 0.34,
+        rough_tex=TEX_PERL_RGH, normal_tex=TEX_PERL_NRM, normal_strength=0.55,
+    )
+    # Laser-etched lettering in the anodizing, and black enamel run into brass.
+    M_ETCH = material("Etched_Silver", (0.80, 0.82, 0.86), 1.0, 0.42)
+    M_ENAMEL = material("Black_Enamel", (0.012, 0.011, 0.010), 0.0, 0.30)
     # Not the plug's brass: the housing's materials are made to blend so it can be ghosted.
     M_BODY_BRASS = material(
-        "Body_Brass", (0.78, 0.57, 0.22), 1.0, 0.36,
-        rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.20,
+        "Body_Brass", (0.88, 0.60, 0.215), 1.0, 0.30,
+        rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.16,
+        coat=0.6, coat_roughness=0.06,
     )
     M_BIBLE_CAP = material(
         "Bible_Cap_Brass", (0.76, 0.56, 0.24), 1.0, 0.34,
         rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.16,
     )
     M_BRASS = material(
-        "Brushed_Brass", (0.935, 0.745, 0.350), 1.0, 0.30,
+        "Brushed_Brass", (0.950, 0.690, 0.285), 1.0, 0.27,
         rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.18,
     )
     M_PIN_BRASS = material(
@@ -874,15 +995,15 @@ def make_materials():
         rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.11,
     )
     M_STEEL = material(
-        "Hardened_Steel", (0.78, 0.80, 0.83), 1.0, 0.19,
-        rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.13,
+        "Hardened_Steel", (0.80, 0.82, 0.85), 1.0, 0.13,
+        rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.07,
     )
     M_NICKEL = material(
-        "Nickel_Silver", (0.78, 0.75, 0.69), 1.0, 0.25,
+        "Nickel_Silver", (0.80, 0.77, 0.71), 1.0, 0.20,
         rough_tex=TEX_BRUSH_RGH, normal_tex=TEX_BRUSH_NRM, normal_strength=0.14,
     )
     M_BRONZE = material(
-        "Phosphor_Bronze", (0.86, 0.45, 0.18), 1.0, 0.25,
+        "Phosphor_Bronze", (0.92, 0.43, 0.15), 1.0, 0.20,
     )
     M_TOOL = material(
         "Tool_Steel", (0.68, 0.70, 0.73), 1.0, 0.28,
@@ -892,10 +1013,17 @@ def make_materials():
         "Tool_Grip", (0.025, 0.027, 0.033), 0.0, 0.76,
         rough_tex=TEX_GRIP_RGH, normal_tex=TEX_GRIP_NRM, normal_strength=0.28,
     )
-    M_BENCH = material(
-        "Bench_Mat", (1.0, 1.0, 1.0), 0.0, 0.98,
-        base_tex=TEX_BENCH_BASE, rough_tex=TEX_BENCH_RGH, normal_tex=TEX_BENCH_NRM, normal_strength=0.14,
-    )
+
+
+def make_stage_materials():
+    global M_BENCH, M_INLAY, M_BACKDROP
+    M_BENCH = material("Bench_Stone", (1.0, 1.0, 1.0), 0.0, 0.10, base_tex=make_bench_maps())
+    nt = M_BENCH.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    M_INLAY = material("Inlay_Brass", (0.93, 0.62, 0.22), 1.0, 0.24)
+    M_BACKDROP = material("Backdrop", (1.0, 1.0, 1.0), 0.0, 1.0, base_tex=make_backdrop_map())
 
 
 # ── Body_Cutaway: the trainer's anodized block ────────────────────────────────────────────────
@@ -991,13 +1119,60 @@ def machine_body(body, bezel=True, caps=True, countersink=True):
         join_part(body, lambda bm, p=cap_profile, z=z: lathe(bm, p, 18, (0, 0, z)), material_index=2)
 
 
+def add_marking(body, text, size, origin, side="front", material_index=3):
+    """Etches a line of `text` centred on `origin`, capitals about 0.7 of `size` high, into the
+    housing's front (+Z) or solid (-X) face. The letters are flat and lie a hair proud of the face.
+    Call it after finish(), whose clean-up cannot tell which way a flat letter faces."""
+    curve = bpy.data.curves.new("_text", "FONT")
+    curve.body = text
+    curve.size = size
+    curve.align_x = "CENTER"
+    curve.align_y = "CENTER"
+    curve.space_character = 1.12
+    curve.resolution_u = 3
+    source = bpy.data.objects.new("_text", curve)
+    SCENE.collection.objects.link(source)
+    SCENE.view_layers[0].update()
+    mesh = bpy.data.meshes.new_from_object(source)
+    bpy.data.objects.remove(source)
+    bpy.data.curves.remove(curve)
+    ox, oy, oz = origin
+    if side == "front":
+        place = Matrix(((1, 0, 0, ox), (0, 1, 0, oy), (0, 0, 1, oz), (0, 0, 0, 1)))
+    else:
+        place = Matrix(((0, 0, -1, ox), (0, 1, 0, oy), (1, 0, 0, oz), (0, 0, 0, 1)))
+    mesh.transform(TO_BLENDER @ place)
+    mesh.materials.clear()
+    for m in body.data.materials:
+        mesh.materials.append(m)
+    letters = bpy.data.objects.new("_marking", mesh)
+    SCENE.collection.objects.link(letters)
+    apply_uvs(letters, mode="box", scale=4.2)
+    for poly in mesh.polygons:
+        poly.material_index = material_index
+        poly.use_smooth = False
+    join_objects(body, letters)
+
+
+MARK_LIFT = 0.0005
+
+
+def mark_front(body, material_index=3):
+    """The maker's name and the lock's number, on the half of the front face the section leaves."""
+    x = -(BODY_X + 0.006) / 2.0
+    z = BODY_Z + MARK_LIFT
+    add_marking(body, "LOCK BENCH", 0.0245, (x, BODY_Y1 - 0.045, z), material_index=material_index)
+    add_marking(body, MARKING, 0.066, (x, BODY_Y1 - 0.098, z), material_index=material_index)
+    add_marking(body, f"{len(PIN_Z)}  PIN", 0.0185, (x, BODY_Y1 - 0.146, z), material_index=material_index)
+
+
 def build_body_trainer():
     def build_body(bm):
         box(bm, (-BODY_X, BODY_Y0, -BODY_Z), (BODY_X, BODY_Y1, BODY_Z))
         bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.020, segments=4, profile=0.55, affect="EDGES")
 
 
-    body = make_object("Body_Cutaway", build_body, [M_ANODIZED, M_RAW_ALU, M_BIBLE_CAP])
+    body = make_object("Body_Cutaway", build_body, [M_ANODIZED, M_PERLAGE, M_BIBLE_CAP, M_ETCH])
 
     # Subtle machined shackle collars rising 8mm on top of the housing (shackle clears by 14mm when open).
     for sx in (-SHACKLE_X, SHACKLE_X):
@@ -1018,6 +1193,7 @@ def build_body_trainer():
 
     machine_body(body)
     finish(body, (0.0, 0.0, 0.0), sharp_degrees=38.0, uv_mode="box", uv_scale=4.2)
+    mark_front(body)
     body["role"] = "housing"
     return body
 
@@ -1064,7 +1240,7 @@ def build_body_laminated():
             levels += [(0.0, y + land), (0.0, y + pitch - land), (groove, y + pitch)]
         stack(bm, BODY_X, BODY_Z, corner, levels)
 
-    body = make_object("Body_Cutaway", build_body, [M_LAMINATE, M_CUT_STEEL, M_RIVET])
+    body = make_object("Body_Cutaway", build_body, [M_LAMINATE, M_CUT_STEEL, M_RIVET, M_ENAMEL, M_BIBLE_CAP])
     # The stack is the bible: the top plates close the chambers, so there are no caps to fit.
     machine_body(body, bezel=False, caps=False, countersink=False)
 
@@ -1080,7 +1256,23 @@ def build_body_laminated():
             center = (sx * (BODY_X - corner + 0.012), 0.0, sz * (BODY_Z - corner + 0.012))
             join_part(body, lambda bm, p=head, c=center: lathe(bm, p, 16, c), material_index=2)
 
+    # A brass badge pinned across the plates carries the markings: the edges are too narrow to.
+    x = -(BODY_X + 0.006) / 2.0
+
+    def build_badge(bm):
+        box(bm, (x - 0.082, BODY_Y1 - 0.158, BODY_Z - 0.002), (x + 0.082, BODY_Y1 - 0.022, BODY_Z + 0.0035))
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.0016, segments=2, profile=0.5, affect="EDGES")
+
+    join_part(body, build_badge, material_index=4)
+    for px in (-0.074, 0.074):
+        for py in (-0.030, -0.150):
+            join_part(body, lambda bm, c=(x + px, BODY_Y1 + py): lathe_z(
+                bm, [(0.0036, BODY_Z), (0.0036, BODY_Z + 0.0044), (0.0020, BODY_Z + 0.0054)], 12, c), material_index=2)
     finish(body, (0.0, 0.0, 0.0), sharp_degrees=32.0, uv_mode="box", uv_scale=4.2)
+    z = BODY_Z + 0.0035 + MARK_LIFT
+    add_marking(body, "LOCK BENCH", 0.0225, (x, BODY_Y1 - 0.046, z))
+    add_marking(body, MARKING, 0.060, (x, BODY_Y1 - 0.093, z))
+    add_marking(body, f"{len(PIN_Z)}  PIN", 0.0180, (x, BODY_Y1 - 0.136, z))
     body["role"] = "housing"
     return body
 
@@ -1100,7 +1292,12 @@ def build_body_block():
         ]
         stack(bm, BODY_X, BODY_Z, corner, levels, corner_segments=7)
 
-    body = make_object("Body_Cutaway", build_body, [M_BODY_BRASS if BLOCK_FINISH == "brass" else M_ANODIZED_RED, M_RAW_ALU, M_BIBLE_CAP])
+    body = make_object("Body_Cutaway", build_body, [
+        M_BODY_BRASS if BLOCK_FINISH == "brass" else M_ANODIZED_RED,
+        M_PERLAGE,
+        M_BIBLE_CAP,
+        M_ENAMEL if BLOCK_FINISH == "brass" else M_ETCH,
+    ])
 
     # A shallow pocket milled into the solid side, where a lockout label would go.
     def build_label_pocket(bm):
@@ -1110,6 +1307,10 @@ def build_body_block():
     cut(body, build_label_pocket, material_index=0)
     machine_body(body, countersink=False)
     finish(body, (0.0, 0.0, 0.0), sharp_degrees=38.0, uv_mode="box", uv_scale=4.2)
+    mark_front(body)
+    pocket = -BODY_X + 0.0035 - MARK_LIFT
+    add_marking(body, "LOCK BENCH", 0.0185, (pocket, 0.205, 0.0), side="solid")
+    add_marking(body, MARKING, 0.060, (pocket, 0.150, 0.0), side="solid")
     body["role"] = "housing"
     return body
 
@@ -1123,6 +1324,9 @@ BODY_BUILDERS = {
 
 # ── Core_Plug ─────────────────────────────────────────────────────────────────────────────────
 
+PLUG_SEGMENTS = 62      # not a multiple of 4: that puts vertices on x = 0, where the section is
+
+
 def build_plug():
     plug_profile = [
         (PLUG_R - 0.005, PLUG_Z0),
@@ -1134,7 +1338,7 @@ def build_plug():
         (PLUG_R, PLUG_Z1 - 0.005),              # main cylinder barrel (exact PLUG_R along pin zone)
         (PLUG_R - 0.005, PLUG_Z1),              # crisp beveled front face flange
     ]
-    plug = make_object("Core_Plug", lambda bm: lathe_z(bm, plug_profile, 42), [M_BRASS])
+    plug = make_object("Core_Plug", lambda bm: lathe_z(bm, plug_profile, PLUG_SEGMENTS), [M_BRASS])
 
     # Subtle concentric turned groove on the front face of the plug.
     def build_plug_face_ring(bm):
@@ -1217,7 +1421,7 @@ def build_pins(plug):
             (PIN_R - 0.0024, key_len),
         ]
         # Grooves cost rings; a serrated pin gets fewer segments round it to pay for them.
-        segments = 16 if i in SERRATED else 22
+        segments = 20 if i in SERRATED else 28
         key = make_object(f"KeyPin_{i}", lambda bm, p=key_profile, z=z: lathe(bm, p, segments, (0, PIN_REST_Y, z)), [M_PIN_BRASS])
         finish(key, (0.0, PIN_REST_Y, z), sharp_degrees=42.0, parent=plug, uv_mode="cyl_y", uv_scale=12.0)
         lift = SHEAR_Y - (PIN_REST_Y + key_len)
@@ -1283,7 +1487,7 @@ def build_pins(plug):
         wire_r = 0.0034
         coil_r = 0.0118
         turns = 6.25
-        steps = 68
+        steps = 84
         usable = max(0.010, rest - 2.0 * wire_r)
         helix = []
         for s in range(steps + 1):
@@ -1301,7 +1505,7 @@ def build_pins(plug):
                 v = 0.04 + 0.92 * t
             y = (CHAMBER_TOP - wire_r) - usable * v
             helix.append((coil_r * math.cos(a), y, z + coil_r * math.sin(a)))
-        spring = make_object(f"Spring_{i}", lambda bm, h=helix: tube(bm, h, wire_r, 6), [M_BRONZE])
+        spring = make_object(f"Spring_{i}", lambda bm, h=helix: tube(bm, h, wire_r, 7), [M_BRONZE])
         finish(spring, (0.0, CHAMBER_TOP, z), sharp_degrees=82.0, uv_mode="cyl_y", uv_scale=14.0)
         spring["pin"] = i
         spring["rest_length"] = rest
@@ -1317,7 +1521,7 @@ def build_shackle():
     ]
     shackle_radii = [SHACKLE_R - 0.0045, SHACKLE_R, SHACKLE_R]
 
-    ARC_STEPS = 28
+    ARC_STEPS = 40
     for s in range(ARC_STEPS + 1):
         a = math.pi - math.pi * s / ARC_STEPS
         shackle_path.append((SHACKLE_X * math.cos(a), SHACKLE_ARC_Y + SHACKLE_X * math.sin(a), 0.0))
@@ -1330,7 +1534,7 @@ def build_shackle():
     ]
     shackle_radii += [SHACKLE_R, SHACKLE_R, SHACKLE_R - 0.0045]
 
-    shackle = make_object("Shackle", lambda bm: tube(bm, shackle_path, shackle_radii, 22), [M_STEEL])
+    shackle = make_object("Shackle", lambda bm: tube(bm, shackle_path, shackle_radii, 32), [M_STEEL])
 
     # Machined crescent locking-ball notch on the inner (-X) face of the toe leg (visible in cutaway/open).
     cut(shackle, lambda bm: cylinder_z(bm, 0.015, -0.05, 0.05, 18, center_xy=(SHACKLE_X - SHACKLE_R - 0.002, SHACKLE_TOE_Y + 0.022)))
@@ -1494,8 +1698,6 @@ def build_pick():
     return pick
 
 
-# ── Bench (Locksmith Silicone Pinning Mat) ────────────────────────────────────────────────────
-
 # ── RakePick (three-hump wave rake on the same tang and grip) ─────────────────────────────────
 
 def rake_height(d):
@@ -1548,17 +1750,101 @@ def build_rake():
     return rake
 
 
-def build_bench():
-    bench_profile = [
-        (0.736, -0.030),
-        (0.748, -0.024),
-        (0.750, -0.003),
-        (0.744, 0.0035),
-        (0.720, 0.0035),
-        (0.706, 0.000),
-    ]
-    bench = make_object("Bench", lambda bm: lathe(bm, bench_profile, 56, (0, BODY_Y0, 0)), [M_BENCH])
-    finish(bench, (0.0, BODY_Y0, 0.0), sharp_degrees=45.0, uv_mode="planar_bench")
+# ── Stage: the bench top, its brass inlay and the workshop behind ─────────────────────────────
+
+def flat_ring(bm, r_in, r_out, y, segments):
+    """A flat ring in the XZ plane, facing up."""
+    inner, outer = [], []
+    for k in range(segments):
+        a = 2 * math.pi * k / segments
+        inner.append(bm.verts.new((r_in * math.cos(a), y, r_in * math.sin(a))))
+        outer.append(bm.verts.new((r_out * math.cos(a), y, r_out * math.sin(a))))
+    for k in range(segments):
+        n = (k + 1) % segments
+        bm.faces.new((inner[k], inner[n], outer[n], outer[k]))
+
+
+def raw_object(name, build, mat, uv=None):
+    """An object built as is: flat open sheets, which finish() would weld and maybe turn over.
+    `uv` maps a loop's glTF position and its face's centre to a texture coordinate."""
+    bm = bmesh.new()
+    build(bm)
+    layer = bm.loops.layers.uv.verify()
+    bm.normal_update()
+    for f in bm.faces:
+        centre = f.calc_center_median()
+        for loop in f.loops:
+            loop[layer].uv = uv(loop.vert.co, centre) if uv else (loop.vert.co.x, loop.vert.co.z)
+        f.smooth = True
+    bm.transform(TO_BLENDER)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    SCENE.collection.objects.link(obj)
+    return obj
+
+
+def build_stage():
+    def build_top(bm):
+        # Rings of quads, not one fan: the texture's fade needs vertices to hang on.
+        for r_in, r_out in ((0.0005, 0.7), (0.7, 1.4), (1.4, BENCH_R)):
+            flat_ring(bm, r_in, r_out, BENCH_Y, 64)
+
+    def up(bm):
+        build_top(bm)
+        for f in bm.faces:
+            f.normal_update()
+            if f.normal.y < 0:
+                f.normal_flip()
+
+    raw_object("Bench", up, M_BENCH, uv=lambda p, c: ((p.x / BENCH_R + 1) / 2, (p.z / BENCH_R + 1) / 2))
+
+    def build_inlay(bm):
+        y = BENCH_Y + 0.0007
+        flat_ring(bm, INLAY_R, INLAY_R + 0.0055, y, 160)
+        flat_ring(bm, INLAY_R + 0.0125, INLAY_R + 0.0140, y, 160)
+        # A degree ring: a dash every 5 degrees, longer at the 15s, heavy at the quarters.
+        for k in range(72):
+            a = 2 * math.pi * k / 72
+            long, half = (0.040, 0.0022) if k % 18 == 0 else (0.024, 0.0011) if k % 3 == 0 else (0.012, 0.0008)
+            r0, r1 = INLAY_R - 0.012 - long, INLAY_R - 0.012
+            ca, sa = math.cos(a), math.sin(a)
+            bm.faces.new([bm.verts.new((r * ca - w * sa, y, r * sa + w * ca)) for r, w in (
+                (r0, -half), (r1, -half), (r1, half), (r0, half))])
+        for f in bm.faces:
+            f.normal_update()
+            if f.normal.y < 0:
+                f.normal_flip()
+
+    raw_object("Inlay", build_inlay, M_INLAY)
+
+    def build_wall(bm):
+        segs, rows = 72, 6
+        grid = []
+        for j in range(rows + 1):
+            t = j / rows
+            # Straight up, then drawn in towards the ceiling.
+            r = BACKDROP_R * (1.0 - 0.55 * max(0.0, t - 0.55) ** 1.5)
+            grid.append([bm.verts.new((r * math.sin(2 * math.pi * k / segs), BENCH_Y - 0.02 + t * BACKDROP_H,
+                                       -r * math.cos(2 * math.pi * k / segs))) for k in range(segs)])
+        for lo, hi in zip(grid, grid[1:]):
+            for k in range(segs):
+                n = (k + 1) % segs
+                bm.faces.new((lo[k], lo[n], hi[n], hi[k]))
+        for f in bm.faces:
+            f.normal_update()
+            c = f.calc_center_median()
+            if f.normal.x * c.x + f.normal.z * c.z > 0:
+                f.normal_flip()
+
+    def wall_uv(p, c):
+        ref = math.atan2(c.x, -c.z)
+        d = (math.atan2(p.x, -p.z) - ref + math.pi) % (2 * math.pi) - math.pi
+        return ((ref + d) / (2 * math.pi), (p.y - BENCH_Y + 0.02) / BACKDROP_H)
+
+    raw_object("Backdrop", build_wall, M_BACKDROP, uv=wall_uv)
 
 
 # ── Export ────────────────────────────────────────────────────────────────────────────────────
@@ -1567,7 +1853,7 @@ def export(out, lock):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with _override():
         _export_gltf(out)
-    patch_glb(out, lock)
+    patch_glb(out, patch_stage if lock == STAGE else lambda doc: patch_lock(doc, lock))
     print(f"WROTE {out} ({os.path.getsize(out)} bytes)")
 
 
@@ -1593,9 +1879,8 @@ def _export_gltf(out):
     )
 
 
-def patch_glb(path, lock):
-    """The housing must load with blended materials so the app can ghost it at runtime; the
-    exporter only writes BLEND when alpha is already below 1."""
+def patch_glb(path, patch):
+    """Rewrites a .glb's JSON with `patch(doc)`, for what the exporter has no switch for."""
     with open(path, "rb") as f:
         data = f.read()
     magic, version, _ = struct.unpack_from("<III", data, 0)
@@ -1604,18 +1889,54 @@ def patch_glb(path, lock):
     assert json_type == 0x4E4F534A
     doc = json.loads(data[20:20 + json_len])
     rest = data[20 + json_len:]
-    housing = next(n for n in doc["nodes"] if n["name"] == "Body_Cutaway")
-    for prim in doc["meshes"][housing["mesh"]]["primitives"]:
-        doc["materials"][prim["material"]]["alphaMode"] = "BLEND"
-    doc["asset"]["extras"] = {
-        "lock": lock, "units_per_meter": 10, "up": "+Y", "keyway_faces": "+Z", "cutaway_side": "+X",
-    }
+    patch(doc)
     payload = json.dumps(doc, separators=(",", ":")).encode("utf-8")
     payload += b" " * (-len(payload) % 4)
     out = struct.pack("<III", magic, 2, 12 + 8 + len(payload) + len(rest))
     out += struct.pack("<II", len(payload), 0x4E4F534A) + payload + rest
     with open(path, "wb") as f:
         f.write(out)
+
+
+def _use(doc, extension):
+    used = doc.setdefault("extensionsUsed", [])
+    if extension not in used:
+        used.append(extension)
+
+
+def patch_lock(doc, lock):
+    """Gives each of the housing's materials a blended twin, and the two sets a variant each, so
+    the app can ghost the housing without it being a blended surface the rest of the time."""
+    housing = next(n for n in doc["nodes"] if n["name"] == "Body_Cutaway")
+    twins = {}
+    for prim in doc["meshes"][housing["mesh"]]["primitives"]:
+        solid = prim["material"]
+        if solid not in twins:
+            ghost = copy.deepcopy(doc["materials"][solid])
+            ghost["name"] += "_Ghost"
+            ghost["alphaMode"] = "BLEND"
+            doc["materials"].append(ghost)
+            twins[solid] = len(doc["materials"]) - 1
+        prim.setdefault("extensions", {})["KHR_materials_variants"] = {"mappings": [
+            {"material": solid, "variants": [0]}, {"material": twins[solid], "variants": [1]},
+        ]}
+    doc.setdefault("extensions", {})["KHR_materials_variants"] = {"variants": [{"name": "solid"}, {"name": "ghost"}]}
+    _use(doc, "KHR_materials_variants")
+    doc["asset"]["extras"] = {
+        "lock": lock, "units_per_meter": 10, "up": "+Y", "keyway_faces": "+Z", "cutaway_side": "+X",
+    }
+
+
+def patch_stage(doc):
+    for m in doc["materials"]:
+        if m["name"] == "Backdrop":
+            m.setdefault("extensions", {})["KHR_materials_unlit"] = {}
+            _use(doc, "KHR_materials_unlit")
+        if m["name"] == "Bench_Stone":
+            m["alphaMode"] = "BLEND"
+            # No KHR_materials_ior to tame its reflections, tempting as it is: gltfio has a shader of
+            # its own for that, and compiling it added a quarter to a cold start. The window
+            # panels in make_studio_hdr.py are kept low instead.
 
 
 # ── Optional studio preview renders (`--previews DIR` after `--`) ─────────────────────────────
@@ -1711,8 +2032,23 @@ def render_previews(preview_dir, lock, body, shackle, wrench, pick):
 
 # ── Build ─────────────────────────────────────────────────────────────────────────────────────
 
+STAGE = "stage"
+
+
 def build(lock="trainer", out=None, live=False, preview_dir=None):
-    """Builds `lock` and writes its .glb to `out`, or to the app's assets. Returns the path."""
+    """Builds `lock`, or the stage, and writes its .glb to `out` or to the app's assets. Returns
+    the path."""
+    if lock == STAGE:
+        configure("trainer")
+        begin(lock, live)
+        make_stage_materials()
+        build_stage()
+        out = out or os.path.join(MODELS, "stage.glb")
+        export(out, lock)
+        if live:
+            light_studio()
+            stash(lock)
+        return out
     configure(lock)
     begin(lock, live)
     make_materials()
@@ -1723,7 +2059,6 @@ def build(lock="trainer", out=None, live=False, preview_dir=None):
     wrench = build_wrench_tool(plug)
     pick = build_pick()
     build_rake()
-    build_bench()
     out = out or os.path.join(MODELS, FILE)
     export(out, lock)
     if preview_dir:
@@ -1741,7 +2076,7 @@ def main(argv):
         at = args.index("--previews")
         preview_dir = args[at + 1]
         del args[at:at + 2]
-    for lock in args or list(LOCKS):
+    for lock in args or [*LOCKS, STAGE]:
         build(lock, preview_dir=preview_dir)
 
 

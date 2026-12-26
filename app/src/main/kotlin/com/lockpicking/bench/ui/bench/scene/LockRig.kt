@@ -34,6 +34,16 @@ import kotlin.math.sign
  */
 class LockRig(modelNode: ModelNode, glb: GlbInfo) {
 
+  private val instance = modelNode.modelInstance
+
+  /** The housing is authored twice over: solid, and as a blended ghost that can fade. */
+  private val hasGhost = instance.materialVariantNames.size > GHOST_VARIANT
+
+  init {
+    // The ghost's materials are the ones that fade, so they are the ones captured below.
+    if (hasGhost) instance.applyMaterialVariant(GHOST_VARIANT)
+  }
+
   /** A node plus the local position it was authored at, so offsets never accumulate. */
   private class Part(val node: Node) {
     init {
@@ -257,6 +267,7 @@ class LockRig(modelNode: ModelNode, glb: GlbInfo) {
     if (!differs(appliedAlpha, alpha)) return false
     appliedAlpha = alpha
     val solid = alpha > SOLID_ALPHA
+    if (hasGhost) instance.applyMaterialVariant(if (solid) SOLID_VARIANT else GHOST_VARIANT)
     for ((instance, rgba) in bodyMaterials) {
       instance.setParameter("baseColorFactor", rgba[0], rgba[1], rgba[2], rgba[ALPHA_CHANNEL] * alpha)
       // The housing is authored as a blended material so it can fade. While it is solid it
@@ -274,6 +285,10 @@ class LockRig(modelNode: ModelNode, glb: GlbInfo) {
 
   companion object {
     private const val TAG = "LockRig"
+
+    // The housing's material variants, in the order `tools/build_padlock.py` writes them.
+    private const val SOLID_VARIANT = 0
+    private const val GHOST_VARIANT = 1
     private const val EPS = 1e-5f
     private const val ROLL_EPS = 0.01f
 

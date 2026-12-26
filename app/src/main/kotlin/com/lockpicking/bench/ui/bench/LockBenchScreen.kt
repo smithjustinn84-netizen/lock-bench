@@ -357,6 +357,7 @@ fun LockBenchRoute(
       contentPadding = contentPadding,
       meter = meter,
       touch = touch,
+      juice = juice,
       modifier = Modifier.fillMaxSize().reportBounds { layout.place(HudPart.Scene, it) },
     )
   }

@@ -16,7 +16,7 @@ ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 PATH = ARGS[0] if ARGS else os.path.join(
     ROOT, "app", "src", "main", "assets", "models", "cutaway_padlock.glb")
 
-TRIANGLE_BUDGET = 19_000
+TRIANGLE_BUDGET = 32_000
 
 with open(PATH, "rb") as f:
     data = f.read()

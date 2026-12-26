@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render transparent 3/4 hero thumbnails for every lock .glb using headless Blender.
+"""Render transparent 3/4 hero thumbnails for every lock .glb using headless Blender. Needs `cwebp`.
 
 Usage:
     /Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/render_lock_thumbnails.py
@@ -8,6 +8,8 @@ Usage:
 from __future__ import annotations
 
 import math
+import subprocess
+import tempfile
 from pathlib import Path
 
 import bpy
@@ -19,13 +21,13 @@ HDR_PATH = ROOT / "app" / "src" / "main" / "assets" / "environments" / "studio.h
 OUT_DIR = ROOT / "app" / "src" / "main" / "res" / "drawable-nodpi"
 
 LOCKS = [
-    ("laminated_padlock.glb", "thumb_lock_laminated.png"),
-    ("cutaway_padlock.glb", "thumb_lock_trainer.png"),
-    ("brass_padlock.glb", "thumb_lock_brass.png"),
-    ("alloy_5pin_padlock.glb", "thumb_lock_alloy5.png"),
+    ("laminated_padlock.glb", "thumb_lock_laminated.webp"),
+    ("cutaway_padlock.glb", "thumb_lock_trainer.webp"),
+    ("brass_padlock.glb", "thumb_lock_brass.webp"),
+    ("alloy_5pin_padlock.glb", "thumb_lock_alloy5.webp"),
 ]
 
-HIDE_PREFIXES = ("Bench", "TensionWrench", "HookPick", "RakePick")
+HIDE_PREFIXES = ("TensionWrench", "HookPick", "RakePick")
 
 
 def clear_scene() -> None:
@@ -41,7 +43,7 @@ def setup_world(scene: bpy.types.Scene) -> None:
 
     out = nodes.new("ShaderNodeOutputWorld")
     bg = nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = 1.25
+    bg.inputs["Strength"].default_value = 0.55
 
     env = nodes.new("ShaderNodeTexEnvironment")
     env.image = bpy.data.images.load(str(HDR_PATH))
@@ -53,7 +55,7 @@ def setup_world(scene: bpy.types.Scene) -> None:
 def setup_lights() -> None:
     # Crisp studio key + cool rim calibrated for dark gunmetal UI cards.
     key_data = bpy.data.lights.new("Key", type="AREA")
-    key_data.energy = 7.5
+    key_data.energy = 3.6
     key_data.size = 1.5
     key = bpy.data.objects.new("Key", key_data)
     key.location = (1.1, -1.3, 1.4)
@@ -61,12 +63,22 @@ def setup_lights() -> None:
     bpy.context.collection.objects.link(key)
 
     rim_data = bpy.data.lights.new("Rim", type="AREA")
-    rim_data.energy = 6.0
+    rim_data.energy = 4.0
     rim_data.size = 1.2
     rim = bpy.data.objects.new("Rim", rim_data)
     rim.location = (-1.1, 1.1, 1.0)
     rim.rotation_euler = (math.radians(60), 0.0, math.radians(-135))
     bpy.context.collection.objects.link(rim)
+
+    # The front is polished and mirrors whatever stands across from the camera: give it a wide
+    # card to look at, or it comes out black at the size the board shows it.
+    card_data = bpy.data.lights.new("Card", type="AREA")
+    card_data.energy = 9.0
+    card_data.size = 2.4
+    card = bpy.data.objects.new("Card", card_data)
+    card.location = (-1.3, -1.65, -0.35)
+    card.rotation_euler = (-card.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.collection.objects.link(card)
 
 
 def render_lock(glb_name: str, out_name: str) -> None:
@@ -86,14 +98,14 @@ def render_lock(glb_name: str, out_name: str) -> None:
     scene.render.image_settings.color_mode = "RGBA"
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Medium High Contrast"
-    scene.view_settings.exposure = -0.25
+    scene.view_settings.exposure = 0.3
 
     setup_world(scene)
     setup_lights()
 
     bpy.ops.import_scene.gltf(filepath=str(MODELS_DIR / glb_name))
 
-    # Hide bench, wrench, and picks; keep only the padlock assembly.
+    # Hide the wrench and picks; keep only the padlock assembly.
     kept_meshes: list[bpy.types.Object] = []
     for obj in bpy.data.objects:
         if any(obj.name.startswith(p) for p in HIDE_PREFIXES):
@@ -138,8 +150,10 @@ def render_lock(glb_name: str, out_name: str) -> None:
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / out_name
-    scene.render.filepath = str(out_path)
+    png = Path(tempfile.mkdtemp()) / "thumb.png"
+    scene.render.filepath = str(png)
     bpy.ops.render.render(write_still=True)
+    subprocess.run(["cwebp", "-quiet", "-q", "88", str(png), "-o", str(out_path)], check=True)
     print(f"Rendered {out_path}")
 
 
